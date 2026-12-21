@@ -3,47 +3,30 @@
 # PLANTILLA DE VARIABLES (único archivo de esta carpeta que se versiona)
 #
 # Cómo usarla:
-#   1. Copiar a una carpeta propia:   environments/<nombre>/variables.sh
-#   2. Reemplazar todo lo que está entre < >, incluidos los símbolos < y >.
-#   3. Entregar ese variables.sh a quien ejecuta el deploy.
-#      El archivo siempre debe llamarse variables.sh.
+#   - Copiar a una carpeta propia:   environments/<nombre>/variables.sh
+#   - Reemplazar todo lo que está entre < >, incluidos los símbolos < y >.
+#   - Entregar ese variables.sh a quien ejecuta el deploy.
+#     El archivo siempre debe llamarse variables.sh.
 #
-# Formato:  <TIPO>_<ALIAS>_<ATRIBUTO>
-#   TIPO      SUB = suscripción, RG = grupo de recursos,
-#             AKS = clúster, ST = storage account
-#   ALIAS     responsabilidad del componente (MAIN, QUEUES, BACKUPS...)
-#   ATRIBUTO  ID, NAME, RG (su grupo) o SUB (su suscripción)
+# Cómo se organiza:
+#   Cada letra (A, B, C...) es un grupo: una suscripción + un grupo de recursos.
+#   Los componentes llevan la letra de su grupo y un número:
+#     A_STORAGE_001 = primer storage account del grupo A
+#     A_STORAGE_002 = segundo storage account del grupo A
 #
 # No guardar aquí claves, contraseñas ni cadenas de conexión.
 # =============================================================================
 
-# --- 1. Suscripciones --------------------------------------------------------
-# Para obtener los ID:  az account list --output table
-export SUB_MAIN_ID="<id-de-la-suscripcion>"
+# --- GRUPO A -----------------------------------------------------------------
+# Para obtener el ID de la suscripción:  az account list --output table
+export A_SUBSCRIPTION_ID="<id-de-la-suscripcion>"
+export A_RESOURCE_GROUP="<grupo-de-recursos>"
 
-# Si hay otra suscripción, agregarla con otro alias:
-# export SUB_SHARED_ID="<id-de-otra-suscripcion>"
+export A_AKS_001="<nombre-del-aks>"                  # Clúster donde corren los pods
+export A_STORAGE_001="<nombre-del-storage-account>"  # Cuenta que contiene las queues
 
-# --- 2. Grupos de recursos (cada uno indica su suscripción) ------------------
-export RG_AKS_NAME="<grupo-de-recursos-del-aks>"
-export RG_AKS_SUB="$SUB_MAIN_ID"
-
-# Si el storage está en el mismo grupo que el AKS, repetir el mismo nombre.
-export RG_STORAGE_NAME="<grupo-de-recursos-del-storage>"
-export RG_STORAGE_SUB="$SUB_MAIN_ID"
-
-# --- 3. Componentes (cada uno apunta a su grupo y suscripción) ---------------
-# AKS donde corren los pods.
-export AKS_MAIN_NAME="<nombre-del-aks>"
-export AKS_MAIN_RG="$RG_AKS_NAME"
-export AKS_MAIN_SUB="$RG_AKS_SUB"
-
-# Storage account que contiene las queues.
-export ST_QUEUES_NAME="<nombre-del-storage-account>"
-export ST_QUEUES_RG="$RG_STORAGE_NAME"
-export ST_QUEUES_SUB="$RG_STORAGE_SUB"
-
-# Ejemplo de un segundo storage account con otra responsabilidad:
-# export ST_BACKUPS_NAME="<nombre-del-storage-account>"
-# export ST_BACKUPS_RG="$RG_STORAGE_NAME"
-# export ST_BACKUPS_SUB="$RG_STORAGE_SUB"
+# --- GRUPO B -----------------------------------------------------------------
+# Solo si algún componente está en otra suscripción o en otro grupo de recursos.
+# Quitar el símbolo # del inicio de las líneas que se usen.
+# export B_SUBSCRIPTION_ID="<id-de-la-suscripcion>"
+# export B_RESOURCE_GROUP="<grupo-de-recursos>"

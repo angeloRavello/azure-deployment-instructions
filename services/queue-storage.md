@@ -11,7 +11,7 @@ Un servicio de colas de mensajes: una aplicación deja mensajes y otra los proce
 - **Red y permisos son cosas distintas:** llegar por la red privada no da acceso a los mensajes. La aplicación también debe autenticarse, con una identidad con rol (por ejemplo *Storage Queue Data Contributor*) o con una clave.
 
 ## Cómo se usa en este repo
-Es el destino al que se conectan los pods. Variables: `ST_<ALIAS>_*`.
+Es el destino al que se conectan los pods. Variable: `<LETRA>_STORAGE_<NNN>`, por ejemplo `A_STORAGE_001`.
 
 ## Documentación oficial
 - <https://learn.microsoft.com/azure/storage/queues/storage-queues-introduction>

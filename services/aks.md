@@ -12,7 +12,7 @@ Kubernetes administrado por Azure. Las aplicaciones corren en **pods**, y los po
 - **Workload Identity:** permite a un pod autenticarse en Azure sin guardar claves. Requiere OIDC activo.
 
 ## Cómo se usa en este repo
-Es el origen de las conexiones hacia las queues. Variables: `AKS_<ALIAS>_*`.
+Es el origen de las conexiones hacia las queues. Variable: `<LETRA>_AKS_<NNN>`, por ejemplo `A_AKS_001`.
 
 ## Documentación oficial
 - <https://learn.microsoft.com/azure/aks/concepts-network>

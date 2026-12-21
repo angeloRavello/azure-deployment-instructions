@@ -36,18 +36,24 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 
 **Bloques Bash**
 - Cada bloque es independiente, porque Cloud Shell se cierra por inactividad. Va dentro de `( ... ) 2>&1 | tee -a ~/deploy-NNNN.txt` y empieza con `source ~/variables.sh || exit 1`. Los paréntesis hacen que `exit` no cierre la sesión.
-- Pasa siempre `--subscription` y `--resource-group` (o `--ids`) con las variables del componente. No uses `az account set`: un deploy puede tocar varias suscripciones.
+- Pasa siempre `--subscription` y `--resource-group` (o `--ids`) con las variables del grupo del componente. No uses `az account set`: un deploy puede tocar varias suscripciones.
 - Las consultas JMESPath con acentos graves van entre comillas simples; entre dobles, Bash las ejecutaría.
 
 ## Variables
 
-Formato `<TIPO>_<ALIAS>_<ATRIBUTO>`. El alias describe la **responsabilidad**, no el ambiente ni un número, y permite varios componentes del mismo tipo (`ST_QUEUES_NAME`, `ST_BACKUPS_NAME`).
+Se agrupan por letra. Cada letra (`A`, `B`, `C`…) es una combinación de **suscripción + grupo de recursos**, y sus componentes llevan esa letra:
 
-- `SUB_<ALIAS>_ID`: suscripción.
-- `RG_<ALIAS>_NAME`, `RG_<ALIAS>_SUB`: grupo de recursos y su suscripción.
-- `<TIPO>_<ALIAS>_NAME`, `_RG`, `_SUB`: componente. `_RG` y `_SUB` apuntan a las variables anteriores; no repiten el valor.
+- `A_SUBSCRIPTION_ID` y `A_RESOURCE_GROUP`: se definen una sola vez por grupo.
+- `A_<TIPO>_<NNN>`: nombre de un componente del grupo, con número de tres cifras por tipo: `A_AKS_001`, `A_STORAGE_001`, `A_STORAGE_002`.
+- `A_<TIPO>_<NNN>_<SUBTIPO>_<NNN>`: algo que vive dentro de un componente, como una queue de un storage account: `A_STORAGE_001_QUEUE_001`.
 
-Al necesitar una variable nueva, agrégala a `variables.sample.sh` y avisa al usuario para que la copie en sus archivos. En los deploys usa siempre las variables del componente (`$AKS_MAIN_RG`), no las del grupo.
+Reglas:
+
+- **Asume que todo está en el grupo `A`**, salvo que el usuario diga que un componente pertenece a otra suscripción o grupo de recursos. Solo entonces crea `B`, `C`…
+- Un comando sobre un componente usa la suscripción y el grupo de recursos de su misma letra: `$A_STORAGE_001` va con `$A_SUBSCRIPTION_ID` y `$A_RESOURCE_GROUP`.
+- Cada componente lleva al lado un comentario con su responsabilidad, porque el número no la explica.
+- La letra y el número no indican el ambiente, y no se reutilizan ni se cambian una vez usados en un deploy.
+- Al necesitar una variable nueva, agrégala a `variables.sample.sh` y avisa al usuario para que la copie en sus archivos.
 
 ## Servicios
 

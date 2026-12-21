@@ -84,9 +84,9 @@ echo "[2.A] Cargar variables.sh"
 sed -i 's/\r$//' ~/variables.sh && source ~/variables.sh && echo "[2.A] OK" || { echo "[2.A] ERROR"; exit 1; }
 
 echo "[2.B] Variables cargadas"
-env | grep -E '^(SUB|RG|AKS|ST)_[A-Z0-9_]+=' | sort
+env | grep -E '^[A-Z]_(SUBSCRIPTION_ID|RESOURCE_GROUP|[A-Z0-9_]+_[0-9]{3})=' | sort
 FALTAN=0
-for VARIABLE in SUB_MAIN_ID AKS_MAIN_NAME AKS_MAIN_RG AKS_MAIN_SUB ST_QUEUES_NAME ST_QUEUES_RG ST_QUEUES_SUB; do
+for VARIABLE in A_SUBSCRIPTION_ID A_RESOURCE_GROUP A_AKS_001 A_STORAGE_001; do
   VALOR=$(printenv "$VARIABLE")
   case "$VALOR" in
     ""|*"<"*|*">"*) echo "Falta el valor de $VARIABLE"; FALTAN=1 ;;
@@ -95,7 +95,7 @@ done
 [ "$FALTAN" -eq 0 ] && echo "[2.B] OK" || { echo "[2.B] ERROR"; exit 1; }
 
 echo "[2.C] Acceso a las suscripciones"
-for SUSCRIPCION in $(env | sed -n 's/^SUB_[A-Z0-9_]*_ID=//p' | sort -u); do
+for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
   az account show --subscription "$SUSCRIPCION" --query "{nombre:name, id:id, estado:state}" --output yaml \
     && echo "[2.C] OK" || echo "[2.C] ERROR en la suscripcion $SUSCRIPCION"
 done
@@ -127,18 +127,18 @@ echo "===== PASO 3: RED DEL AKS ====="
 
 echo "[3.A] Configuracion general"
 az aks show \
-  --subscription "$AKS_MAIN_SUB" \
-  --resource-group "$AKS_MAIN_RG" \
-  --name "$AKS_MAIN_NAME" \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
   --query "{nombre:name, ubicacion:location, estado:provisioningState, encendido:powerState.code, version:kubernetesVersion, grupoNodos:nodeResourceGroup, bloqueoGrupoNodos:nodeResourceGroupProfile.restrictionLevel, pluginRed:networkProfile.networkPlugin, modoPlugin:networkProfile.networkPluginMode, politicaRed:networkProfile.networkPolicy, rangoPods:networkProfile.podCidr, rangoServicios:networkProfile.serviceCidr, salida:networkProfile.outboundType, apiPrivada:apiServerAccessProfile.enablePrivateCluster, oidc:oidcIssuerProfile.enabled, workloadIdentity:securityProfile.workloadIdentity.enabled}" \
   --output yaml \
   && echo "[3.A] OK" || echo "[3.A] ERROR"
 
 echo "[3.B] Subred de cada grupo de nodos"
 az aks show \
-  --subscription "$AKS_MAIN_SUB" \
-  --resource-group "$AKS_MAIN_RG" \
-  --name "$AKS_MAIN_NAME" \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
   --query "agentPoolProfiles[].{pool:name, modo:mode, nodos:count, subred:vnetSubnetId || vnetSubnetID, subredPods:podSubnetId || podSubnetID}" \
   --output yaml \
   && echo "[3.B] OK" || echo "[3.B] ERROR"
@@ -174,9 +174,9 @@ echo "===== PASO 4: VNET DEL AKS ====="
 
 echo "[4.A] Encontrar la VNet"
 SUBRED_ID=$(az aks show \
-  --subscription "$AKS_MAIN_SUB" \
-  --resource-group "$AKS_MAIN_RG" \
-  --name "$AKS_MAIN_NAME" \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
   --query "agentPoolProfiles[0].vnetSubnetId || agentPoolProfiles[0].vnetSubnetID" \
   --output tsv) || { echo "[4.A] ERROR al leer el AKS"; exit 1; }
 
@@ -188,13 +188,13 @@ case "$SUBRED_ID" in
   *)
     echo "Origen: VNet creada automaticamente por AKS"
     GRUPO_NODOS=$(az aks show \
-      --subscription "$AKS_MAIN_SUB" \
-      --resource-group "$AKS_MAIN_RG" \
-      --name "$AKS_MAIN_NAME" \
+      --subscription "$A_SUBSCRIPTION_ID" \
+      --resource-group "$A_RESOURCE_GROUP" \
+      --name "$A_AKS_001" \
       --query nodeResourceGroup \
       --output tsv)
     VNET_ID=$(az network vnet list \
-      --subscription "$AKS_MAIN_SUB" \
+      --subscription "$A_SUBSCRIPTION_ID" \
       --resource-group "$GRUPO_NODOS" \
       --query "[0].id" \
       --output tsv)
@@ -248,18 +248,18 @@ echo "===== PASO 5: STORAGE Y QUEUES ====="
 
 echo "[5.A] Configuracion de acceso"
 az storage account show \
-  --subscription "$ST_QUEUES_SUB" \
-  --resource-group "$ST_QUEUES_RG" \
-  --name "$ST_QUEUES_NAME" \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
   --query "{nombre:name, ubicacion:location, tipo:kind, sku:sku.name, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, excepciones:networkRuleSet.bypass, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, permiteClaves:allowSharedKeyAccess, tlsMinimo:minimumTlsVersion, direccionQueue:primaryEndpoints.queue}" \
   --output yaml \
   && echo "[5.A] OK" || echo "[5.A] ERROR"
 
 echo "[5.B] Lista de queues"
 STORAGE_ID=$(az storage account show \
-  --subscription "$ST_QUEUES_SUB" \
-  --resource-group "$ST_QUEUES_RG" \
-  --name "$ST_QUEUES_NAME" \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
   --query id \
   --output tsv) || { echo "[5.B] ERROR al leer el storage account"; exit 1; }
 az rest \
@@ -293,11 +293,11 @@ source ~/variables.sh || exit 1
 echo "===== PASO 6: PRIVATE ENDPOINTS ====="
 
 echo "[6.A] Private endpoints del storage account"
-for SUSCRIPCION in $(env | sed -n 's/^SUB_[A-Z0-9_]*_ID=//p' | sort -u); do
+for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
   echo "Suscripcion: $SUSCRIPCION"
   az network private-endpoint list \
     --subscription "$SUSCRIPCION" \
-    --query "[?contains(to_string([privateLinkServiceConnections, manualPrivateLinkServiceConnections]), '/storageAccounts/$ST_QUEUES_NAME')].{nombre:name, grupo:resourceGroup, subred:subnet.id, servicio:privateLinkServiceConnections[].groupIds[], estado:privateLinkServiceConnections[].privateLinkServiceConnectionState.status, servicioManual:manualPrivateLinkServiceConnections[].groupIds[], estadoManual:manualPrivateLinkServiceConnections[].privateLinkServiceConnectionState.status}" \
+    --query "[?contains(to_string([privateLinkServiceConnections, manualPrivateLinkServiceConnections]), '/storageAccounts/$A_STORAGE_001')].{nombre:name, grupo:resourceGroup, subred:subnet.id, servicio:privateLinkServiceConnections[].groupIds[], estado:privateLinkServiceConnections[].privateLinkServiceConnectionState.status, servicioManual:manualPrivateLinkServiceConnections[].groupIds[], estadoManual:manualPrivateLinkServiceConnections[].privateLinkServiceConnectionState.status}" \
     --output yaml \
     && echo "[6.A] OK" || echo "[6.A] ERROR en la suscripcion $SUSCRIPCION"
 done
@@ -330,7 +330,7 @@ source ~/variables.sh || exit 1
 echo "===== PASO 7: ZONA DNS PRIVADA ====="
 ZONA="privatelink.queue.core.windows.net"
 
-for SUSCRIPCION in $(env | sed -n 's/^SUB_[A-Z0-9_]*_ID=//p' | sort -u); do
+for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
   echo "[7.A] Buscar la zona en la suscripcion $SUSCRIPCION"
   GRUPOS=$(az network private-dns zone list \
     --subscription "$SUSCRIPCION" \
