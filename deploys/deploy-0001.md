@@ -17,7 +17,7 @@ Los demás pasos solo consultan. No se borra nada ni se cierra ningún acceso qu
 
 Necesitas:
 
-- El archivo `variables.sh` que te entregaron. No cambies su nombre ni su contenido.
+- El **bloque de variables** que te entregaron: un texto que empieza con `cat >` y termina con una línea `echo`. No lo cambies.
 - Un usuario de Azure con estos roles: *Reader* sobre el grupo de recursos, *Network Contributor* sobre la VNet del AKS y *Storage Account Contributor* sobre el storage account. Un usuario *Contributor* u *Owner* del grupo de recursos también sirve si la VNet está en ese mismo grupo.
 
 Cómo ejecutar:
@@ -25,23 +25,25 @@ Cómo ejecutar:
 - Haz los pasos en orden, del PASO 1 al PASO 8.
 - En cada paso copia **el bloque completo**, pégalo en Cloud Shell y presiona **Enter**.
 - Espera a ver la línea `FIN PASO` o la palabra `ERROR` antes de continuar.
-- No tienes que copiar ningún resultado: todo se guarda solo en un archivo que enviarás **una única vez**, en el PASO 8.
+- Para pegar en Cloud Shell usa **Ctrl+V** (en Mac, **Cmd+V**). Si el navegador pide permiso para usar el portapapeles, haz clic en **Permitir**.
+- No copies los resultados de cada paso. Se guardan solos y los copiarás **una única vez**, en el PASO 8.
+- No tienes que subir, descargar ni abrir ningún archivo.
 
 **Si aparece la palabra `ERROR`:** no intentes corregirlo por tu cuenta.
 
 - En el PASO 1: repítelo una vez. Si vuelve a fallar, detente y escribe en los comentarios de la tarea: `deploy-0001: ERROR en el PASO 1`.
 - En cualquier otro paso: detente, no hagas los siguientes y ve directo al PASO 8.
 
-**Si Cloud Shell se cierra o se desconecta:** vuelve a abrirlo y repite el paso en el que estabas. Si indica que `variables.sh` no existe, empieza otra vez desde el PASO 1.
+**Si Cloud Shell se cierra o se desconecta:** vuelve a abrirlo y repite el paso en el que estabas. Si indica que `variables.sh` no existe, empieza otra vez desde el PASO 1; repetir los pasos no duplica ningún cambio.
 
 ---
 
-## **PASO 1: Subir el archivo de variables**
+## **PASO 1: Guardar las variables**
 
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
 
-`variables.sh` contiene los nombres de los recursos que se van a consultar. Todos los pasos lo leen, por eso va primero.
+El bloque de variables contiene los nombres de los recursos de este deploy. Todos los pasos lo usan, por eso va primero.
 
 **Subpasos**
 
@@ -49,21 +51,9 @@ Cómo ejecutar:
 
 **B. Abrir Cloud Shell.** Haz clic en el icono de Cloud Shell `>_`, arriba a la derecha. Si pregunta el tipo de consola, elige **Bash**. Si se abrió en PowerShell, haz clic en **Switch to Bash** (*Cambiar a Bash*).
 
-**C. Borrar el archivo anterior.** Copia y pega este bloque. `rm -f` borra de Cloud Shell cualquier `variables.sh` anterior, para no usar uno viejo por error; si no hay ninguno, no pasa nada.
+**C. Pegar el bloque de variables.** Copia completo el bloque de variables que te entregaron, pégalo en Cloud Shell y presiona **Enter**. El bloque guarda las variables en Cloud Shell y reemplaza las que hubiera de antes. Al final cuenta cuántas guardó.
 
-```bash
-rm -f ~/variables.sh && echo "[1.C] OK - listo para subir variables.sh"
-```
-
-**D. Subir el archivo.** En la barra de Cloud Shell haz clic en **Manage files** (*Administrar archivos*) > **Upload** (*Cargar*), elige tu archivo `variables.sh` y espera el aviso de que terminó.
-
-**E. Comprobar que llegó.** Copia y pega este bloque. `ls -l` busca el archivo en tu carpeta personal (`~`) y confirma que llegó.
-
-```bash
-ls -l ~/variables.sh && echo "[1.E] OK - FIN PASO 1" || echo "[1.E] ERROR - variables.sh no existe, repite el subpaso D"
-```
-
-**Resultado esperado:** `[1.E] OK - FIN PASO 1`.
+**Resultado esperado:** una línea `VARIABLES GUARDADAS:` con un número mayor que 0. Si no aparece, es un error: repite el subpaso C.
 
 ---
 
@@ -72,11 +62,11 @@ ls -l ~/variables.sh && echo "[1.E] OK - FIN PASO 1" || echo "[1.E] ERROR - vari
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
 
-Comprueba que el archivo está completo y que tu usuario puede ver las suscripciones. También inicia el reporte `deploy-0001.txt`; si repites este paso, el reporte empieza de cero y debes repetir los siguientes. Repetirlos no duplica ningún cambio.
+Comprueba que las variables están completas y que tu usuario puede ver las suscripciones. También inicia el reporte; si repites este paso, el reporte empieza de cero y debes repetir los siguientes. Repetirlos no duplica ningún cambio.
 
 **Subpasos**
 
-**A. Preparar y cargar el archivo.** `sed` quita los caracteres invisibles que Windows agrega al final de cada línea. `source` lee el archivo y deja disponibles las variables.
+**A. Cargar las variables.** `sed` quita los caracteres invisibles que Windows puede agregar al final de cada línea. `source` lee las variables guardadas en el PASO 1.
 
 **B. Mostrar las variables.** `env` lista las variables y `grep` deja solo las de este deploy. Si alguna está vacía o conserva los símbolos `< >` de la plantilla, marca `ERROR`.
 
@@ -86,7 +76,7 @@ Comprueba que el archivo está completo y que tu usuario puede ver las suscripci
 (
 echo "===== PASO 2: VARIABLES Y ACCESO ===== $(date -u '+%Y-%m-%d %H:%M UTC')"
 
-echo "[2.A] Cargar variables.sh"
+echo "[2.A] Cargar las variables"
 sed -i 's/\r$//' ~/variables.sh && source ~/variables.sh && echo "[2.A] OK" || { echo "[2.A] ERROR"; exit 1; }
 
 echo "[2.B] Variables cargadas"
@@ -293,7 +283,7 @@ Activa el *service endpoint* `Microsoft.Storage`. Con él, el tráfico de la sub
 
 **A. Comprobar que se puede aplicar.** `az aks show` obtiene todas las subredes del AKS, la de los nodos y la de los pods si es distinta. También comprueba que el AKS y el storage account están en la misma región y que la cuenta no tiene cerrado el acceso por red. Si algo no se cumple, imprime `ERROR` y se detiene **sin cambiar nada**.
 
-**B. Activar el service endpoint.** Para cada subred, `az network vnet subnet show` lee los servicios que ya tiene. Si `Microsoft.Storage` ya está, no la toca. Si falta, `az network vnet subnet update --service-endpoints` lo agrega. Esa opción reemplaza la lista completa, por eso se le pasan también los servicios que ya había. Cada subred modificada se anota en `deploy-0001-subredes.txt`, por si hay que revertir.
+**B. Activar el service endpoint.** Para cada subred, `az network vnet subnet show` lee los servicios que ya tiene. Si `Microsoft.Storage` ya está, no la toca. Si falta, `az network vnet subnet update --service-endpoints` lo agrega. Esa opción reemplaza la lista completa, por eso se le pasan también los servicios que ya había. Cada subred modificada queda anotada en Cloud Shell y en el reporte, por si hay que revertir.
 
 **C. Comprobar el resultado.** Vuelve a leer cada subred en Azure y confirma que `Microsoft.Storage` aparece.
 
@@ -383,7 +373,7 @@ El PASO 6 abrió el camino desde la red. Este paso hace que el storage account a
 
 **A. Ver las redes permitidas.** Vuelve a obtener las subredes del AKS y muestra las que el storage account ya permite.
 
-**B. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--subnet` recibe su identificador completo. Si ya estaba permitida, no la toca. Cada subred agregada se anota en `deploy-0001-reglas.txt`, por si hay que revertir.
+**B. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--subnet` recibe su identificador completo. Si ya estaba permitida, no la toca. Cada subred agregada queda anotada en Cloud Shell y en el reporte, por si hay que revertir.
 
 **C. Comprobar el resultado.** Vuelve a leer el storage account y confirma que todas las subredes aparecen.
 
@@ -451,34 +441,44 @@ echo "===== FIN PASO 7 ====="
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
 
-Es el único envío de todo el deploy.
+Es la única vez que tienes que copiar resultados.
 
 **Subpasos**
 
-**A. Revisar el reporte.** Copia y pega este bloque. Comprueba con `grep` que el reporte tiene del PASO 2 al PASO 7 y cuenta las líneas con error.
+**A. Mostrar el reporte.** Copia y pega este bloque. `clear` limpia la pantalla, para que solo quede el reporte. Después `grep` comprueba que están del PASO 2 al PASO 7 y cuenta las líneas con error, y se imprime todo lo guardado. Se omiten los valores vacíos (`null`) para que haya menos que copiar.
 
 ```bash
 (
-echo "===== PASO 8: REVISION DEL REPORTE ====="
-for PASO in 2 3 4 5 6 7; do
-  grep -q "FIN PASO $PASO " ~/deploy-0001.txt && echo "PASO $PASO: completo" || echo "PASO $PASO: INCOMPLETO"
-done
-echo "Lineas con error: $(grep -c '^\[R\?[0-9]*\.[A-Z]\] ERROR' ~/deploy-0001.txt)"
-echo "[8.A] OK - ya puedes descargar deploy-0001.txt"
-) 2>&1 | tee -a ~/deploy-0001.txt
+clear
+echo "##### INICIO DEL REPORTE deploy-0001 #####"
+if [ -s ~/deploy-0001.txt ]; then
+  for PASO in 2 3 4 5 6 7; do
+    grep -q "FIN PASO $PASO " ~/deploy-0001.txt && echo "PASO $PASO: completo" || echo "PASO $PASO: INCOMPLETO"
+  done
+  echo "Lineas con error: $(grep -c '^\[R\?[0-9]*\.[A-Z]\] ERROR' ~/deploy-0001.txt)"
+  echo "Lineas guardadas: $(grep -vc '^ *[A-Za-z]*: null$' ~/deploy-0001.txt)"
+  grep -v '^ *[A-Za-z]*: null$' ~/deploy-0001.txt
+  echo "[8.A] OK"
+else
+  echo "[8.A] ERROR - no hay reporte guardado en esta sesion"
+fi
+echo "##### FIN DEL REPORTE deploy-0001 #####"
+)
 ```
 
-**B. Descargar el archivo.** En la barra de Cloud Shell haz clic en **Manage files** (*Administrar archivos*) > **Download** (*Descargar*). Escribe exactamente `deploy-0001.txt` y confirma. Si el navegador muestra un enlace, haz clic en él.
+**B. Copiar el reporte.** Sube con la rueda del ratón hasta la línea `##### INICIO DEL REPORTE`. Haz clic al principio de esa línea y, sin soltar, arrastra hasta el final de la línea `##### FIN DEL REPORTE`. Con el texto seleccionado presiona **Ctrl+C** (en Mac, **Cmd+C**).
 
-**C. Enviarlo.** Adjunta `deploy-0001.txt` en los comentarios de la tarea, **aunque haya pasos incompletos o errores**. No lo edites. No hacen falta capturas.
+**C. Pegarlo en los comentarios.** Pega el texto en los comentarios de la tarea con **Ctrl+V** (en Mac, **Cmd+V**), **aunque haya pasos incompletos o errores**. Comprueba que se vean la línea de `INICIO` y la de `FIN`; si falta alguna, repite el subpaso B. No edites el texto. No hacen falta capturas.
 
-**Resultado esperado:** `PASO 2` a `PASO 7` dicen `completo`, `Lineas con error: 0`, y el archivo queda adjunto en los comentarios.
+**Resultado esperado:** del PASO 2 al PASO 7 dice `completo`, `Lineas con error: 0`, y el reporte queda pegado en los comentarios desde `INICIO` hasta `FIN`.
 
 ---
 
 ## Cómo revertir
 
-**Haz esta parte solo si te lo piden.** Quita únicamente lo que agregó este deploy; lo que ya existía antes no se toca. Hazlo en este orden y después repite el PASO 8 para enviar el reporte.
+**Haz esta parte solo si te lo piden.** Quita únicamente lo que agregó este deploy; lo que ya existía antes no se toca. Primero repite el PASO 1 con el mismo bloque de variables, luego haz estos dos pasos en orden y, al final, el PASO 8 para enviar el reporte.
+
+Si aparece `ERROR - no hay cambios anotados`, Cloud Shell ya borró las anotaciones. No se cambia nada: detente, haz el PASO 8 y envía el resultado. Las instrucciones para revertir se prepararán con el reporte original.
 
 ## **REVERTIR PASO 7: Quitar las subredes del storage account**
 
@@ -487,9 +487,9 @@ echo "[8.A] OK - ya puedes descargar deploy-0001.txt"
 
 **Subpasos**
 
-**A. Leer lo que se agregó.** Busca `deploy-0001-reglas.txt`. Si no existe, no hay nada anotado y se detiene sin cambiar nada.
+**A. Leer lo que se agregó.** Busca las subredes anotadas en el PASO 7. Si no hay, se detiene sin cambiar nada.
 
-**B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas. Al terminar, el archivo se renombra con `mv` para no repetir la acción.
+**B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas. Al terminar, `mv` marca las anotaciones como revertidas para no repetir la acción.
 
 ```bash
 (
@@ -528,7 +528,7 @@ echo "===== FIN REVERTIR PASO 7 ====="
 
 **Subpasos**
 
-**A. Leer lo que se activó.** Busca `deploy-0001-subredes.txt`. Si no existe, no hay nada anotado y se detiene sin cambiar nada.
+**A. Leer lo que se activó.** Busca las subredes anotadas en el PASO 6. Si no hay, se detiene sin cambiar nada.
 
 **B. Quitar Microsoft.Storage.** Lee los servicios de cada subred y vuelve a guardar la lista sin `Microsoft.Storage`. Si no queda ninguno, `[]` guarda la lista vacía.
 

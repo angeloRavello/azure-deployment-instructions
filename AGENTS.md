@@ -1,12 +1,12 @@
 # Instrucciones del repositorio
 
-Este repo contiene despliegues manuales de Azure: documentos con comandos de Azure CLI que **una persona** copia y pega en Azure Cloud Shell (Bash). El asistente no tiene acceso a Azure: solo conoce lo que esa persona devuelve en el reporte. Todo el contenido se escribe en español.
+Este repo contiene despliegues manuales de Azure: documentos con comandos de Azure CLI que **una persona** copia y pega en Azure Cloud Shell (Bash). El asistente no tiene acceso a Azure: solo conoce el texto que esa persona pega en los comentarios. Todo el contenido se escribe en español.
 
 ## Estructura
 
 - `deploys/deploy-NNNN.md`: un archivo por despliegue, con numeración correlativa. `deploy-0001.md` es la referencia de formato.
 - `services/<servicio>.md`: qué es cada servicio de Azure, cómo se usa aquí y su documentación oficial.
-- `environments/variables.sample.sh`: única plantilla versionada. Los valores reales van en `environments/<nombre>/variables.sh`, que git ignora.
+- `environments/variables.sample.sh`: única plantilla versionada. Los valores reales van en `environments/<nombre>/variables.sh`, que git ignora. No es un archivo para subir: es un bloque que, al pegarlo en Cloud Shell, crea allí `~/variables.sh`.
 
 ## Flujo de trabajo
 
@@ -30,16 +30,21 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
 - Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/`, si modifica algo o es solo lectura, los subpasos, un único bloque para copiar y el resultado esperado.
 - Cada subpaso explica en detalle su comando y sus opciones, e imprime el número del paso y su letra: `[3.A] OK` o `[3.A] ERROR`.
-- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Anota lo que cambió de verdad en un archivo `~/deploy-NNNN-<cambio>.txt`, para que revertir quite solo eso.
+- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Anota lo que cambió de verdad en un archivo `~/deploy-NNNN-<cambio>.txt`, para que revertir quite solo eso, e imprímelo en el reporte. Si esa anotación ya no existe al revertir, el bloque se detiene sin cambiar nada.
 - La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR PASO N: Título**`, del último cambio al primero y con etiquetas `[RN.A]`. Indica que solo se hace si se lo piden.
 - Si un paso falla, los que modifican algo después no deben ejecutarse: quien ejecuta se detiene y va al paso de enviar el reporte.
 
 **Quien ejecuta**
+- **Solo puede copiar, pegar y presionar Enter en Cloud Shell.** No tiene acceso a los archivos de esa máquina: nunca le pidas subir, descargar, abrir ni editar un archivo, ni usar `code`, `nano` o `vim`.
+- Si un paso necesita un archivo (YAML, JSON…), lo crea el propio bloque con `cat > ~/archivo <<'FIN'`.
+- Los archivos de Cloud Shell son temporales y pueden borrarse al cerrar la sesión. Úsalos solo como ayuda interna de los bloques y prevé qué pasa si no están. Lo que deba conservarse tiene que salir en el reporte.
 - No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas decidir, interpretar ni editar comandos.
-- No menciones que existen varios ambientes ni sus nombres. Para esa persona solo existe el archivo `variables.sh` que recibió. Lo que cambie entre ambientes va en una variable.
+- No menciones que existen varios ambientes ni sus nombres. Para esa persona solo existe el bloque de variables que recibió como texto y que pega en el PASO 1. Lo que cambie entre ambientes va en una variable.
 
 **Devolver información**
-- Un solo envío por deploy: todos los pasos acumulan su salida en `~/deploy-NNNN.txt`, y el último paso indica descargarlo y adjuntarlo en los comentarios. Nunca pidas capturas de pantalla.
+- Un solo envío por deploy: todos los pasos acumulan su salida en `~/deploy-NNNN.txt`, y el último la imprime entera para copiarla de la pantalla y pegarla en los comentarios. Nunca pidas capturas ni archivos adjuntos.
+- Ese último paso limpia la pantalla, imprime el reporte entre las líneas `INICIO DEL REPORTE` y `FIN DEL REPORTE` e indica cuántas líneas guardadas tiene, para detectar si se copió incompleto.
+- El reporte se copia a mano: imprime solo lo necesario.
 - Nunca imprimas claves, cadenas de conexión ni tokens: quedarían en el reporte.
 
 **Bloques Bash**
