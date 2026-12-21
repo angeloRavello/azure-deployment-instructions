@@ -11,7 +11,7 @@ Un servicio que traduce nombres a IP, visible solo desde las VNets que elijas.
 - **DNS propio:** si la VNet usa sus propios servidores DNS, estos deben reenviar las consultas a Azure para ver la zona.
 
 ## Cómo se usa en este repo
-Hace que los pods del [AKS](aks.md) lleguen a la IP privada de las queues sin cambiar la dirección que usa la aplicación.
+Por ahora no se usa. Solo haría falta con un [private endpoint](private-endpoint.md).
 
 ## Documentación oficial
 - <https://learn.microsoft.com/azure/dns/private-dns-overview>

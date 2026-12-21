@@ -15,6 +15,12 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 3. Si un deploy falla, corrige ese mismo archivo mientras esté `PENDIENTE`. Uno `CONFIRMADO` no se modifica: los cambios van en un deploy nuevo.
 4. No supongas cómo está configurado un recurso. Si falta información, el deploy debe consultarla antes de cambiar nada.
 
+## Decisiones de arquitectura
+
+- **AKS → Storage (queues): service endpoint.** Se activa `Microsoft.Storage` en las subredes del AKS y se agregan esas subredes a las redes permitidas del storage account. No propongas private endpoint ni DNS privado salvo que el usuario lo pida.
+- Para esto el storage account necesita `publicNetworkAccess` activo; el acceso se limita por subred. No cambies su acción por defecto a `Deny` sin que el usuario lo pida: puede cortar a otros clientes.
+- `az network vnet subnet update --service-endpoints` **reemplaza** la lista: incluye siempre los servicios que la subred ya tenía.
+
 ## Reglas de un deploy
 
 **Pasos**
@@ -24,7 +30,9 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
 - Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/`, si modifica algo o es solo lectura, los subpasos, un único bloque para copiar y el resultado esperado.
 - Cada subpaso explica en detalle su comando y sus opciones, e imprime el número del paso y su letra: `[3.A] OK` o `[3.A] ERROR`.
-- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Incluye cómo revertirlo.
+- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Anota lo que cambió de verdad en un archivo `~/deploy-NNNN-<cambio>.txt`, para que revertir quite solo eso.
+- La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR PASO N: Título**`, del último cambio al primero y con etiquetas `[RN.A]`. Indica que solo se hace si se lo piden.
+- Si un paso falla, los que modifican algo después no deben ejecutarse: quien ejecuta se detiene y va al paso de enviar el reporte.
 
 **Quien ejecuta**
 - No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas decidir, interpretar ni editar comandos.

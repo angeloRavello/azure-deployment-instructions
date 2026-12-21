@@ -1,17 +1,24 @@
-# deploy-0001: Revisar la red entre AKS y Azure Queue
+# deploy-0001: Activar Microsoft.Storage en la red del AKS
 
 > **Estado:** PENDIENTE
 
-**Objetivo final:** que los pods del AKS usen las queues del storage account por la red privada (VNet), sin pasar por internet.
+**Objetivo:** que los pods del AKS usen las queues del storage account a través de su red virtual (VNet).
 
-**Qué hace este deploy:** solo consulta cómo está configurado todo hoy. **No crea, modifica ni borra nada en Azure.** Con el resultado se preparará el siguiente deploy.
+**Qué cambia en Azure:**
+
+- **PASO 6:** activa `Microsoft.Storage` en las subredes que usa el AKS.
+- **PASO 7:** agrega esas subredes a las redes permitidas del storage account.
+
+Los demás pasos solo consultan. No se borra nada ni se cierra ningún acceso que ya exista.
+
+**Cuándo ejecutarlo:** en el horario acordado. Durante el PASO 6 las conexiones abiertas entre el AKS y cualquier storage account pueden cortarse unos segundos.
 
 ## Antes de empezar
 
 Necesitas:
 
 - El archivo `variables.sh` que te entregaron. No cambies su nombre ni su contenido.
-- Un usuario de Azure con permiso de lectura (rol *Reader*) sobre los recursos.
+- Un usuario de Azure con estos roles: *Reader* sobre el grupo de recursos, *Network Contributor* sobre la VNet del AKS y *Storage Account Contributor* sobre el storage account. Un usuario *Contributor* u *Owner* del grupo de recursos también sirve si la VNet está en ese mismo grupo.
 
 Cómo ejecutar:
 
@@ -23,8 +30,7 @@ Cómo ejecutar:
 **Si aparece la palabra `ERROR`:** no intentes corregirlo por tu cuenta.
 
 - En el PASO 1: repítelo una vez. Si vuelve a fallar, detente y escribe en los comentarios de la tarea: `deploy-0001: ERROR en el PASO 1`.
-- En el PASO 2: detente y ve directo al PASO 8.
-- Del PASO 3 al PASO 7: continúa con el paso siguiente.
+- En cualquier otro paso: detente, no hagas los siguientes y ve directo al PASO 8.
 
 **Si Cloud Shell se cierra o se desconecta:** vuelve a abrirlo y repite el paso en el que estabas. Si indica que `variables.sh` no existe, empieza otra vez desde el PASO 1.
 
@@ -66,7 +72,7 @@ ls -l ~/variables.sh && echo "[1.E] OK - FIN PASO 1" || echo "[1.E] ERROR - vari
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
 
-Comprueba que el archivo está completo y que tu usuario puede ver las suscripciones. También inicia el reporte `deploy-0001.txt`; si repites este paso, el reporte empieza de cero y debes repetir los siguientes.
+Comprueba que el archivo está completo y que tu usuario puede ver las suscripciones. También inicia el reporte `deploy-0001.txt`; si repites este paso, el reporte empieza de cero y debes repetir los siguientes. Repetirlos no duplica ningún cambio.
 
 **Subpasos**
 
@@ -155,7 +161,7 @@ echo "===== FIN PASO 3 ====="
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** no
 
-Muestra los rangos de IP ocupados, para saber dónde cabe la conexión privada, y qué servidor DNS usan los nodos.
+Muestra cómo está la red **antes** del cambio: sus subredes, sus reglas y qué servicios tienen ya acceso directo.
 
 **Subpasos**
 
@@ -163,9 +169,9 @@ Muestra los rangos de IP ocupados, para saber dónde cabe la conexión privada, 
 
 **B. Rangos y DNS.** `az network vnet show` lee la VNet; `--ids` la identifica por completo, con su suscripción y su grupo. Si `servidoresDns` sale vacío o `null`, usa el DNS de Azure.
 
-**C. Subredes.** Muestra el rango de cada subred y las reglas que tiene asociadas (NSG y tabla de rutas).
+**C. Subredes.** Muestra el rango de cada subred y las reglas que tiene asociadas (NSG y tabla de rutas). En `serviceEndpoints` salen los servicios ya activados; `null` o `[]` significa ninguno.
 
-**D. Conexiones con otras VNets.** Muestra los *peerings*. Si sale `[]`, no hay ninguno; no es un error.
+**D. Conexiones con otras VNets.** Muestra los *peerings*. Si sale `[]` o no sale nada, no hay ninguno; no es un error.
 
 ```bash
 (
@@ -211,7 +217,7 @@ az network vnet show --ids "$VNET_ID" \
 
 echo "[4.C] Subredes"
 az network vnet show --ids "$VNET_ID" \
-  --query "subnets[].{nombre:name, rango:addressPrefix, rangos:addressPrefixes, nsg:networkSecurityGroup.id, tablaRutas:routeTable.id, politicasPrivateEndpoint:privateEndpointNetworkPolicies, privateEndpoints:privateEndpoints[].id, serviceEndpoints:serviceEndpoints[].service, delegaciones:delegations[].serviceName}" \
+  --query "subnets[].{nombre:name, rango:addressPrefix, rangos:addressPrefixes, nsg:networkSecurityGroup.id, tablaRutas:routeTable.id, politicasPrivateEndpoint:privateEndpointNetworkPolicies, privateEndpoints:privateEndpoints[].id, serviceEndpoints:serviceEndpoints[].service, politicasServiceEndpoint:serviceEndpointPolicies[].id, delegaciones:delegations[].serviceName}" \
   --output yaml \
   && echo "[4.C] OK" || echo "[4.C] ERROR"
 
@@ -233,11 +239,11 @@ echo "===== FIN PASO 4 ====="
 - **Componente:** [Azure Queue Storage](../services/queue-storage.md)
 - **Modifica Azure:** no
 
-Muestra desde dónde acepta conexiones el storage account y qué queues tiene. No lee los mensajes ni muestra claves.
+Muestra desde dónde acepta conexiones el storage account **antes** del cambio y qué queues tiene. No lee los mensajes ni muestra claves.
 
 **Subpasos**
 
-**A. Configuración de acceso.** `az storage account show` lee la cuenta. Muestra si acepta tráfico público, qué redes permite y si admite el uso de claves.
+**A. Configuración de acceso.** `az storage account show` lee la cuenta. Muestra si acepta tráfico público, qué redes permite, si admite el uso de claves y si ya tiene conexiones privadas (`conexionesPrivadas`).
 
 **B. Lista de queues.** Primero obtiene el identificador de la cuenta. Luego `az rest --method get` pide a la API de administración de Azure los nombres de las queues. Se hace así porque funciona con el rol *Reader* y aunque la cuenta tenga cerrado el acceso público.
 
@@ -251,7 +257,7 @@ az storage account show \
   --subscription "$A_SUBSCRIPTION_ID" \
   --resource-group "$A_RESOURCE_GROUP" \
   --name "$A_STORAGE_001" \
-  --query "{nombre:name, ubicacion:location, tipo:kind, sku:sku.name, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, excepciones:networkRuleSet.bypass, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, permiteClaves:allowSharedKeyAccess, tlsMinimo:minimumTlsVersion, direccionQueue:primaryEndpoints.queue}" \
+  --query "{nombre:name, ubicacion:location, tipo:kind, sku:sku.name, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, excepciones:networkRuleSet.bypass, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, permiteClaves:allowSharedKeyAccess, tlsMinimo:minimumTlsVersion, conexionesPrivadas:privateEndpointConnections[].privateEndpoint.id, direccionQueue:primaryEndpoints.queue}" \
   --output yaml \
   && echo "[5.A] OK" || echo "[5.A] ERROR"
 
@@ -276,94 +282,167 @@ echo "===== FIN PASO 5 ====="
 
 ---
 
-## **PASO 6: Buscar conexiones privadas existentes**
+## **PASO 6: Activar Microsoft.Storage en las subredes del AKS**
 
-- **Componente:** [Azure Private Endpoint](../services/private-endpoint.md)
-- **Modifica Azure:** no
+- **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
+- **Modifica Azure:** **sí**, las subredes que usa el AKS
 
-Un *private endpoint* es la conexión que da al storage account una IP dentro de la VNet. Se comprueba si ya hay alguno, para no duplicarlo.
+Activa el *service endpoint* `Microsoft.Storage`. Con él, el tráfico de la subred hacia los storage accounts va por la red interna de Azure, y el storage account puede reconocer de qué subred viene. Del AKS y del storage account solo se leen datos.
 
 **Subpasos**
 
-**A. Buscar en cada suscripción.** `az network private-endpoint list` lista los private endpoints. El filtro de `--query` deja solo los que apuntan a este storage account. En `servicio`, `queue` significa que sirve para las queues; `blob` o `file` son para otros usos. Si sale `[]`, no hay ninguno; no es un error.
+**A. Comprobar que se puede aplicar.** `az aks show` obtiene todas las subredes del AKS, la de los nodos y la de los pods si es distinta. También comprueba que el AKS y el storage account están en la misma región y que la cuenta no tiene cerrado el acceso por red. Si algo no se cumple, imprime `ERROR` y se detiene **sin cambiar nada**.
+
+**B. Activar el service endpoint.** Para cada subred, `az network vnet subnet show` lee los servicios que ya tiene. Si `Microsoft.Storage` ya está, no la toca. Si falta, `az network vnet subnet update --service-endpoints` lo agrega. Esa opción reemplaza la lista completa, por eso se le pasan también los servicios que ya había. Cada subred modificada se anota en `deploy-0001-subredes.txt`, por si hay que revertir.
+
+**C. Comprobar el resultado.** Vuelve a leer cada subred en Azure y confirma que `Microsoft.Storage` aparece.
 
 ```bash
 (
 source ~/variables.sh || exit 1
-echo "===== PASO 6: PRIVATE ENDPOINTS ====="
+echo "===== PASO 6: ACTIVAR MICROSOFT.STORAGE ====="
 
-echo "[6.A] Private endpoints del storage account"
-for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
-  echo "Suscripcion: $SUSCRIPCION"
-  az network private-endpoint list \
-    --subscription "$SUSCRIPCION" \
-    --query "[?contains(to_string([privateLinkServiceConnections, manualPrivateLinkServiceConnections]), '/storageAccounts/$A_STORAGE_001')].{nombre:name, grupo:resourceGroup, subred:subnet.id, servicio:privateLinkServiceConnections[].groupIds[], estado:privateLinkServiceConnections[].privateLinkServiceConnectionState.status, servicioManual:manualPrivateLinkServiceConnections[].groupIds[], estadoManual:manualPrivateLinkServiceConnections[].privateLinkServiceConnectionState.status}" \
-    --output yaml \
-    && echo "[6.A] OK" || echo "[6.A] ERROR en la suscripcion $SUSCRIPCION"
+echo "[6.A] Comprobar que se puede aplicar"
+LISTA=$(az aks show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
+  --query "agentPoolProfiles[].[vnetSubnetId || vnetSubnetID, podSubnetId || podSubnetID][]" \
+  --output tsv) || { echo "[6.A] ERROR al leer el AKS"; exit 1; }
+SUBREDES=$(echo "$LISTA" | grep '^/subscriptions/' | sort -u)
+[ -n "$SUBREDES" ] || { echo "[6.A] ERROR - el AKS usa una VNet creada automaticamente. No se cambio nada"; exit 1; }
+REGION_AKS=$(az aks show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
+  --query "location" \
+  --output tsv) || { echo "[6.A] ERROR al leer el AKS"; exit 1; }
+REGION_STORAGE=$(az storage account show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
+  --query "location" \
+  --output tsv) || { echo "[6.A] ERROR al leer el storage account"; exit 1; }
+ACCESO=$(az storage account show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
+  --query "publicNetworkAccess" \
+  --output tsv) || { echo "[6.A] ERROR al leer el storage account"; exit 1; }
+echo "Subredes del AKS:"
+echo "$SUBREDES"
+echo "Region del AKS: $REGION_AKS"
+echo "Region del storage: $REGION_STORAGE"
+echo "Acceso por red del storage: ${ACCESO:-Enabled (valor por defecto)}"
+[ "$REGION_AKS" = "$REGION_STORAGE" ] || { echo "[6.A] ERROR - las regiones son distintas. No se cambio nada"; exit 1; }
+case "$ACCESO" in
+  Disabled|SecuredByPerimeter) echo "[6.A] ERROR - el storage account tiene cerrado el acceso por red. No se cambio nada"; exit 1 ;;
+esac
+echo "[6.A] OK"
+
+for SUBRED in $SUBREDES; do
+  echo "[6.B] Activar en $SUBRED"
+  ACTUALES=$(az network vnet subnet show --ids "$SUBRED" \
+    --query "serviceEndpoints[].service" \
+    --output tsv) || { echo "[6.B] ERROR al leer la subred"; exit 1; }
+  echo "Servicios antes: $(echo ${ACTUALES:-ninguno})"
+  if echo "$ACTUALES" | grep -qiE '^Microsoft\.Storage(\.Global)?$'; then
+    echo "[6.B] OK - ya estaba activo, no se cambia"
+  else
+    az network vnet subnet update --ids "$SUBRED" \
+      --service-endpoints $ACTUALES Microsoft.Storage \
+      --output none || { echo "[6.B] ERROR al activar"; exit 1; }
+    echo "$SUBRED" >> ~/deploy-0001-subredes.txt
+    echo "[6.B] OK - activado"
+  fi
+
+  echo "[6.C] Comprobar el resultado"
+  FINALES=$(az network vnet subnet show --ids "$SUBRED" \
+    --query "serviceEndpoints[].service" \
+    --output tsv)
+  echo "Servicios ahora: $(echo ${FINALES:-ninguno})"
+  echo "$FINALES" | grep -qiE '^Microsoft\.Storage(\.Global)?$' \
+    && echo "[6.C] OK" || { echo "[6.C] ERROR"; exit 1; }
 done
 echo "===== FIN PASO 6 ====="
 ) 2>&1 | tee -a ~/deploy-0001.txt
 ```
 
-**Resultado esperado:** un `[6.A] OK` por cada suscripción y `FIN PASO 6`.
+**Resultado esperado:** `[6.A] OK`, un `[6.B] OK` y un `[6.C] OK` por cada subred, y `FIN PASO 6`. Puede tardar unos minutos.
 
 ---
 
-## **PASO 7: Buscar la zona DNS privada**
+## **PASO 7: Permitir las subredes del AKS en el storage account**
 
-- **Componente:** [Azure Private DNS](../services/private-dns.md)
-- **Modifica Azure:** no
+- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
+- **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
 
-La zona `privatelink.queue.core.windows.net` hace que el nombre del storage account apunte a su IP privada. Se comprueba si ya existe y a qué VNets está vinculada.
+El PASO 6 abrió el camino desde la red. Este paso hace que el storage account acepte esas subredes. Solo agrega: no quita redes permitidas ni cambia el acceso público.
 
 **Subpasos**
 
-**A. Buscar la zona en cada suscripción.** `az network private-dns zone list` lista las zonas y el filtro deja solo la de queues. Si dice `Zonas encontradas: ninguna`, todavía no existe; no es un error.
+**A. Ver las redes permitidas.** Vuelve a obtener las subredes del AKS y muestra las que el storage account ya permite.
 
-**B. VNets vinculadas.** Solo si hay zona. `az network private-dns link vnet list` muestra qué VNets pueden usarla.
+**B. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--subnet` recibe su identificador completo. Si ya estaba permitida, no la toca. Cada subred agregada se anota en `deploy-0001-reglas.txt`, por si hay que revertir.
 
-**C. Registros.** Solo si hay zona. `az network private-dns record-set a list` muestra qué nombres tiene y a qué IP apuntan.
+**C. Comprobar el resultado.** Vuelve a leer el storage account y confirma que todas las subredes aparecen.
 
 ```bash
 (
 source ~/variables.sh || exit 1
-echo "===== PASO 7: ZONA DNS PRIVADA ====="
-ZONA="privatelink.queue.core.windows.net"
+echo "===== PASO 7: PERMITIR SUBREDES EN EL STORAGE ====="
 
-for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
-  echo "[7.A] Buscar la zona en la suscripcion $SUSCRIPCION"
-  GRUPOS=$(az network private-dns zone list \
-    --subscription "$SUSCRIPCION" \
-    --query "[?name=='$ZONA'].resourceGroup" \
-    --output tsv) || { echo "[7.A] ERROR en la suscripcion $SUSCRIPCION"; continue; }
-  echo "Zonas encontradas: ${GRUPOS:-ninguna}"
-  echo "[7.A] OK"
+echo "[7.A] Redes permitidas antes"
+LISTA=$(az aks show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_AKS_001" \
+  --query "agentPoolProfiles[].[vnetSubnetId || vnetSubnetID, podSubnetId || podSubnetID][]" \
+  --output tsv) || { echo "[7.A] ERROR al leer el AKS"; exit 1; }
+SUBREDES=$(echo "$LISTA" | grep '^/subscriptions/' | sort -u)
+[ -n "$SUBREDES" ] || { echo "[7.A] ERROR - el AKS usa una VNet creada automaticamente. No se cambio nada"; exit 1; }
+PERMITIDAS=$(az storage account show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
+  --query "networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId" \
+  --output tsv) || { echo "[7.A] ERROR al leer el storage account"; exit 1; }
+echo "${PERMITIDAS:-ninguna}"
+echo "[7.A] OK"
 
-  for GRUPO in $GRUPOS; do
-    echo "[7.B] VNets vinculadas a la zona del grupo $GRUPO"
-    az network private-dns link vnet list \
-      --subscription "$SUSCRIPCION" \
-      --resource-group "$GRUPO" \
-      --zone-name "$ZONA" \
-      --query "[].{nombre:name, vnet:virtualNetwork.id, estado:virtualNetworkLinkState}" \
-      --output yaml \
-      && echo "[7.B] OK" || echo "[7.B] ERROR"
-
-    echo "[7.C] Registros de la zona del grupo $GRUPO"
-    az network private-dns record-set a list \
-      --subscription "$SUSCRIPCION" \
-      --resource-group "$GRUPO" \
-      --zone-name "$ZONA" \
-      --query "[].{nombre:name, ips:aRecords[].ipv4Address}" \
-      --output yaml \
-      && echo "[7.C] OK" || echo "[7.C] ERROR"
-  done
+for SUBRED in $SUBREDES; do
+  echo "[7.B] Agregar $SUBRED"
+  if echo "$PERMITIDAS" | grep -qixF "$SUBRED"; then
+    echo "[7.B] OK - ya estaba permitida, no se cambia"
+  else
+    az storage account network-rule add \
+      --subscription "$A_SUBSCRIPTION_ID" \
+      --resource-group "$A_RESOURCE_GROUP" \
+      --account-name "$A_STORAGE_001" \
+      --subnet "$SUBRED" \
+      --output none || { echo "[7.B] ERROR al agregar"; exit 1; }
+    echo "$SUBRED" >> ~/deploy-0001-reglas.txt
+    echo "[7.B] OK - agregada"
+  fi
 done
+
+echo "[7.C] Redes permitidas ahora"
+PERMITIDAS=$(az storage account show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
+  --query "networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId" \
+  --output tsv) || { echo "[7.C] ERROR al leer el storage account"; exit 1; }
+echo "${PERMITIDAS:-ninguna}"
+for SUBRED in $SUBREDES; do
+  echo "$PERMITIDAS" | grep -qixF "$SUBRED" || { echo "[7.C] ERROR - falta $SUBRED"; exit 1; }
+done
+echo "[7.C] OK"
 echo "===== FIN PASO 7 ====="
 ) 2>&1 | tee -a ~/deploy-0001.txt
 ```
 
-**Resultado esperado:** un `[7.A] OK` por cada suscripción y `FIN PASO 7`. Las líneas `[7.B]` y `[7.C]` solo aparecen si la zona existe.
+**Resultado esperado:** `[7.A] OK`, un `[7.B] OK` por cada subred, `[7.C] OK` y `FIN PASO 7`.
 
 ---
 
@@ -384,7 +463,7 @@ echo "===== PASO 8: REVISION DEL REPORTE ====="
 for PASO in 2 3 4 5 6 7; do
   grep -q "FIN PASO $PASO " ~/deploy-0001.txt && echo "PASO $PASO: completo" || echo "PASO $PASO: INCOMPLETO"
 done
-echo "Lineas con error: $(grep -c '^\[[0-9]*\.[A-Z]\] ERROR' ~/deploy-0001.txt)"
+echo "Lineas con error: $(grep -c '^\[R\?[0-9]*\.[A-Z]\] ERROR' ~/deploy-0001.txt)"
 echo "[8.A] OK - ya puedes descargar deploy-0001.txt"
 ) 2>&1 | tee -a ~/deploy-0001.txt
 ```
@@ -395,6 +474,89 @@ echo "[8.A] OK - ya puedes descargar deploy-0001.txt"
 
 **Resultado esperado:** `PASO 2` a `PASO 7` dicen `completo`, `Lineas con error: 0`, y el archivo queda adjunto en los comentarios.
 
+---
+
 ## Cómo revertir
 
-No hace falta: este deploy no cambia nada en Azure.
+**Haz esta parte solo si te lo piden.** Quita únicamente lo que agregó este deploy; lo que ya existía antes no se toca. Hazlo en este orden y después repite el PASO 8 para enviar el reporte.
+
+## **REVERTIR PASO 7: Quitar las subredes del storage account**
+
+- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
+- **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
+
+**Subpasos**
+
+**A. Leer lo que se agregó.** Busca `deploy-0001-reglas.txt`. Si no existe, no hay nada anotado y se detiene sin cambiar nada.
+
+**B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas. Al terminar, el archivo se renombra con `mv` para no repetir la acción.
+
+```bash
+(
+source ~/variables.sh || exit 1
+echo "===== REVERTIR PASO 7 ====="
+
+echo "[R7.A] Leer lo que se agrego"
+[ -s ~/deploy-0001-reglas.txt ] || { echo "[R7.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+cat ~/deploy-0001-reglas.txt
+echo "[R7.A] OK"
+
+for SUBRED in $(sort -u ~/deploy-0001-reglas.txt); do
+  echo "[R7.B] Quitar $SUBRED"
+  az storage account network-rule remove \
+    --subscription "$A_SUBSCRIPTION_ID" \
+    --resource-group "$A_RESOURCE_GROUP" \
+    --account-name "$A_STORAGE_001" \
+    --subnet "$SUBRED" \
+    --query "networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId" \
+    --output yaml \
+    && echo "[R7.B] OK" || { echo "[R7.B] ERROR"; exit 1; }
+done
+mv ~/deploy-0001-reglas.txt ~/deploy-0001-reglas-revertido.txt
+echo "===== FIN REVERTIR PASO 7 ====="
+) 2>&1 | tee -a ~/deploy-0001.txt
+```
+
+**Resultado esperado:** `[R7.A] OK`, un `[R7.B] OK` por cada subred y `FIN REVERTIR PASO 7`. La lista que se imprime son las redes que quedan permitidas.
+
+---
+
+## **REVERTIR PASO 6: Desactivar Microsoft.Storage en las subredes**
+
+- **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
+- **Modifica Azure:** **sí**, las subredes que cambió el PASO 6
+
+**Subpasos**
+
+**A. Leer lo que se activó.** Busca `deploy-0001-subredes.txt`. Si no existe, no hay nada anotado y se detiene sin cambiar nada.
+
+**B. Quitar Microsoft.Storage.** Lee los servicios de cada subred y vuelve a guardar la lista sin `Microsoft.Storage`. Si no queda ninguno, `[]` guarda la lista vacía.
+
+```bash
+(
+source ~/variables.sh || exit 1
+echo "===== REVERTIR PASO 6 ====="
+
+echo "[R6.A] Leer lo que se activo"
+[ -s ~/deploy-0001-subredes.txt ] || { echo "[R6.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+cat ~/deploy-0001-subredes.txt
+echo "[R6.A] OK"
+
+for SUBRED in $(sort -u ~/deploy-0001-subredes.txt); do
+  echo "[R6.B] Desactivar en $SUBRED"
+  ACTUALES=$(az network vnet subnet show --ids "$SUBRED" \
+    --query "serviceEndpoints[].service" \
+    --output tsv) || { echo "[R6.B] ERROR al leer la subred"; exit 1; }
+  RESTANTES=$(echo "$ACTUALES" | grep -vix 'Microsoft\.Storage')
+  az network vnet subnet update --ids "$SUBRED" \
+    --service-endpoints ${RESTANTES:-[]} \
+    --query "serviceEndpoints[].service" \
+    --output yaml \
+    && echo "[R6.B] OK" || { echo "[R6.B] ERROR"; exit 1; }
+done
+mv ~/deploy-0001-subredes.txt ~/deploy-0001-subredes-revertido.txt
+echo "===== FIN REVERTIR PASO 6 ====="
+) 2>&1 | tee -a ~/deploy-0001.txt
+```
+
+**Resultado esperado:** `[R6.A] OK`, un `[R6.B] OK` por cada subred y `FIN REVERTIR PASO 6`. La lista que se imprime son los servicios que quedan activos.

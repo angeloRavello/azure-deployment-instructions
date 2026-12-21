@@ -11,7 +11,7 @@ Una tarjeta de red con una IP privada de tu VNet, conectada a un servicio de Azu
 - **Diferencia con un service endpoint:** este último mantiene la IP pública del servicio y solo autoriza una subred. El private endpoint usa una IP privada.
 
 ## Cómo se usa en este repo
-Conecta la [VNet](virtual-network.md) con las [queues](queue-storage.md) del storage account.
+Por ahora no se usa. Los pods llegan a las [queues](queue-storage.md) con un [service endpoint](virtual-network.md). Sería la alternativa si hubiera que cerrar por completo el acceso público del storage account.
 
 ## Documentación oficial
 - <https://learn.microsoft.com/azure/private-link/private-endpoint-overview>
