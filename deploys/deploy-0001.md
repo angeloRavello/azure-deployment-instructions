@@ -17,7 +17,7 @@ Los demás pasos solo consultan. No se borra nada ni se cierra ningún acceso qu
 
 Necesitas:
 
-- El **bloque de variables** que te entregaron: un texto que empieza con `cat >` y termina con una línea `echo`. No lo cambies.
+- El **bloque de variables** que te entregaron: un texto con líneas que empiezan por `export` y una última línea `echo`. No lo cambies.
 - Un usuario de Azure con estos roles: *Reader* sobre el grupo de recursos, *Network Contributor* sobre la VNet del AKS y *Storage Account Contributor* sobre el storage account. Un usuario *Contributor* u *Owner* del grupo de recursos también sirve si la VNet está en ese mismo grupo.
 
 Cómo ejecutar:
@@ -26,19 +26,19 @@ Cómo ejecutar:
 - En cada paso copia **el bloque completo**, pégalo en Cloud Shell y presiona **Enter**.
 - Espera a ver la línea `FIN PASO` o la palabra `ERROR` antes de continuar.
 - Para pegar en Cloud Shell usa **Ctrl+V** (en Mac, **Cmd+V**). Si el navegador pide permiso para usar el portapapeles, haz clic en **Permitir**.
-- No copies los resultados de cada paso. Se guardan solos y los copiarás **una única vez**, en el PASO 8.
-- No tienes que subir, descargar ni abrir ningún archivo.
+- Haz todos los pasos en **la misma ventana de Cloud Shell**, sin cerrarla ni recargar la página. Se cierra sola tras unos 20 minutos sin uso.
+- No copies los resultados de cada paso. La sesión los recuerda y los copiarás **una única vez**, en el PASO 8.
 
 **Si aparece la palabra `ERROR`:** no intentes corregirlo por tu cuenta.
 
 - En el PASO 1: repítelo una vez. Si vuelve a fallar, detente y escribe en los comentarios de la tarea: `deploy-0001: ERROR en el PASO 1`.
 - En cualquier otro paso: detente, no hagas los siguientes y ve directo al PASO 8.
 
-**Si Cloud Shell se cierra o se desconecta:** vuelve a abrirlo y repite el paso en el que estabas. Si indica que `variables.sh` no existe, empieza otra vez desde el PASO 1; repetir los pasos no duplica ningún cambio.
+**Si Cloud Shell se cierra, o aparece `faltan las variables`:** la sesión se perdió. Abre Cloud Shell y empieza otra vez desde el PASO 1; repetir los pasos no duplica ningún cambio.
 
 ---
 
-## **PASO 1: Guardar las variables**
+## **PASO 1: Cargar las variables**
 
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
@@ -51,9 +51,9 @@ El bloque de variables contiene los nombres de los recursos de este deploy. Todo
 
 **B. Abrir Cloud Shell.** Haz clic en el icono de Cloud Shell `>_`, arriba a la derecha. Si pregunta el tipo de consola, elige **Bash**. Si se abrió en PowerShell, haz clic en **Switch to Bash** (*Cambiar a Bash*).
 
-**C. Pegar el bloque de variables.** Copia completo el bloque de variables que te entregaron, pégalo en Cloud Shell y presiona **Enter**. El bloque guarda las variables en Cloud Shell y reemplaza las que hubiera de antes. Al final cuenta cuántas guardó.
+**C. Pegar el bloque de variables.** Copia completo el bloque de variables que te entregaron, pégalo en Cloud Shell y presiona **Enter**. Cada línea `export` deja una variable disponible para los pasos siguientes, mientras no se cierre la sesión. `export` no muestra nada, por eso la última línea imprime las variables cargadas.
 
-**Resultado esperado:** una línea `VARIABLES GUARDADAS:` con un número mayor que 0. Si no aparece, es un error: repite el subpaso C.
+**Resultado esperado:** la línea `VARIABLES CARGADAS:` y debajo cada variable con su valor. Si no aparece, es un error: repite el subpaso C.
 
 ---
 
@@ -62,24 +62,20 @@ El bloque de variables contiene los nombres de los recursos de este deploy. Todo
 - **Componente:** [Azure Cloud Shell](../services/cloud-shell.md)
 - **Modifica Azure:** no
 
-Comprueba que las variables están completas y que tu usuario puede ver las suscripciones. También inicia el reporte; si repites este paso, el reporte empieza de cero y debes repetir los siguientes. Repetirlos no duplica ningún cambio.
+Comprueba que las variables están completas y que tu usuario puede ver las suscripciones.
 
 **Subpasos**
 
-**A. Cargar las variables.** `sed` quita los caracteres invisibles que Windows puede agregar al final de cada línea. `source` lee las variables guardadas en el PASO 1.
+**A. Mostrar las variables.** `env` lista las variables y `grep` deja solo las de este deploy. Si alguna está vacía o conserva los símbolos `< >` de la plantilla, marca `ERROR`.
 
-**B. Mostrar las variables.** `env` lista las variables y `grep` deja solo las de este deploy. Si alguna está vacía o conserva los símbolos `< >` de la plantilla, marca `ERROR`.
-
-**C. Comprobar las suscripciones.** `az account show` muestra el nombre y el estado de cada suscripción. Falla si tu usuario no tiene acceso.
+**B. Comprobar las suscripciones.** `az account show` muestra el nombre y el estado de cada suscripción. Falla si tu usuario no tiene acceso.
 
 ```bash
-(
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 2: VARIABLES Y ACCESO ===== $(date -u '+%Y-%m-%d %H:%M UTC')"
 
-echo "[2.A] Cargar las variables"
-sed -i 's/\r$//' ~/variables.sh && source ~/variables.sh && echo "[2.A] OK" || { echo "[2.A] ERROR"; exit 1; }
-
-echo "[2.B] Variables cargadas"
+echo "[2.A] Variables cargadas"
 env | grep -E '^[A-Z]_(SUBSCRIPTION_ID|RESOURCE_GROUP|[A-Z0-9_]+_[0-9]{3})=' | sort
 FALTAN=0
 for VARIABLE in A_SUBSCRIPTION_ID A_RESOURCE_GROUP A_AKS_001 A_STORAGE_001; do
@@ -88,18 +84,18 @@ for VARIABLE in A_SUBSCRIPTION_ID A_RESOURCE_GROUP A_AKS_001 A_STORAGE_001; do
     ""|*"<"*|*">"*) echo "Falta el valor de $VARIABLE"; FALTAN=1 ;;
   esac
 done
-[ "$FALTAN" -eq 0 ] && echo "[2.B] OK" || { echo "[2.B] ERROR"; exit 1; }
+[ "$FALTAN" -eq 0 ] && echo "[2.A] OK" || { echo "[2.A] ERROR"; exit 1; }
 
-echo "[2.C] Acceso a las suscripciones"
+echo "[2.B] Acceso a las suscripciones"
 for SUSCRIPCION in $(env | sed -n 's/^[A-Z]_SUBSCRIPTION_ID=//p' | sort -u); do
   az account show --subscription "$SUSCRIPCION" --query "{nombre:name, id:id, estado:state}" --output yaml \
-    && echo "[2.C] OK" || echo "[2.C] ERROR en la suscripcion $SUSCRIPCION"
+    && echo "[2.B] OK" || echo "[2.B] ERROR en la suscripcion $SUSCRIPCION"
 done
 echo "===== FIN PASO 2 ====="
-) 2>&1 | tee ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
-**Resultado esperado:** `[2.A] OK`, `[2.B] OK`, un `[2.C] OK` por cada suscripción y `FIN PASO 2`.
+**Resultado esperado:** `[2.A] OK`, un `[2.B] OK` por cada suscripción y `FIN PASO 2`.
 
 ---
 
@@ -117,8 +113,8 @@ Muestra cómo se conectan a la red los nodos y los pods, y en qué subred están
 **B. Subred de cada grupo de nodos.** Es el mismo comando, pero muestra los *node pools*. Si `subred` sale `null`, Azure creó la red del clúster automáticamente; no es un error.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 3: RED DEL AKS ====="
 
 echo "[3.A] Configuracion general"
@@ -139,7 +135,7 @@ az aks show \
   --output yaml \
   && echo "[3.B] OK" || echo "[3.B] ERROR"
 echo "===== FIN PASO 3 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[3.A] OK`, `[3.B] OK` y `FIN PASO 3`.
@@ -161,11 +157,11 @@ Muestra cómo está la red **antes** del cambio: sus subredes, sus reglas y qué
 
 **C. Subredes.** Muestra el rango de cada subred y las reglas que tiene asociadas (NSG y tabla de rutas). En `serviceEndpoints` salen los servicios ya activados; `null` o `[]` significa ninguno.
 
-**D. Conexiones con otras VNets.** Muestra los *peerings*. Si sale `[]` o no sale nada, no hay ninguno; no es un error.
+**D. Conexiones con otras VNets.** Muestra los *peerings*. Si dice `ninguno` o `[]`, no hay; no es un error.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 4: VNET DEL AKS ====="
 
 echo "[4.A] Encontrar la VNet"
@@ -212,12 +208,13 @@ az network vnet show --ids "$VNET_ID" \
   && echo "[4.C] OK" || echo "[4.C] ERROR"
 
 echo "[4.D] Conexiones con otras VNets"
-az network vnet show --ids "$VNET_ID" \
+PEERINGS=$(az network vnet show --ids "$VNET_ID" \
   --query "virtualNetworkPeerings[].{nombre:name, estado:peeringState, vnetRemota:remoteVirtualNetwork.id, rangosRemotos:remoteAddressSpace.addressPrefixes}" \
-  --output yaml \
-  && echo "[4.D] OK" || echo "[4.D] ERROR"
+  --output yaml) || { echo "[4.D] ERROR"; exit 1; }
+echo "Peerings: ${PEERINGS:-ninguno}"
+echo "[4.D] OK"
 echo "===== FIN PASO 4 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[4.A] OK`, `[4.B] OK`, `[4.C] OK`, `[4.D] OK` y `FIN PASO 4`.
@@ -238,8 +235,8 @@ Muestra desde dónde acepta conexiones el storage account **antes** del cambio y
 **B. Lista de queues.** Primero obtiene el identificador de la cuenta. Luego `az rest --method get` pide a la API de administración de Azure los nombres de las queues. Se hace así porque funciona con el rol *Reader* y aunque la cuenta tenga cerrado el acceso público.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 5: STORAGE Y QUEUES ====="
 
 echo "[5.A] Configuracion de acceso"
@@ -258,14 +255,16 @@ STORAGE_ID=$(az storage account show \
   --name "$A_STORAGE_001" \
   --query id \
   --output tsv) || { echo "[5.B] ERROR al leer el storage account"; exit 1; }
-az rest \
+QUEUES=$(az rest \
   --method get \
   --url "${STORAGE_ID}/queueServices/default/queues?api-version=2023-01-01" \
   --query "value[].name" \
-  --output yaml \
-  && echo "[5.B] OK" || echo "[5.B] ERROR"
+  --output yaml) || { echo "[5.B] ERROR"; exit 1; }
+echo "Queues:"
+echo "${QUEUES:-ninguna}"
+echo "[5.B] OK"
 echo "===== FIN PASO 5 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[5.A] OK`, `[5.B] OK` y `FIN PASO 5`.
@@ -283,13 +282,13 @@ Activa el *service endpoint* `Microsoft.Storage`. Con él, el tráfico de la sub
 
 **A. Comprobar que se puede aplicar.** `az aks show` obtiene todas las subredes del AKS, la de los nodos y la de los pods si es distinta. También comprueba que el AKS y el storage account están en la misma región y que la cuenta no tiene cerrado el acceso por red. Si algo no se cumple, imprime `ERROR` y se detiene **sin cambiar nada**.
 
-**B. Activar el service endpoint.** Para cada subred, `az network vnet subnet show` lee los servicios que ya tiene. Si `Microsoft.Storage` ya está, no la toca. Si falta, `az network vnet subnet update --service-endpoints` lo agrega. Esa opción reemplaza la lista completa, por eso se le pasan también los servicios que ya había. Cada subred modificada queda anotada en Cloud Shell y en el reporte, por si hay que revertir.
+**B. Activar el service endpoint.** Para cada subred, `az network vnet subnet show` lee los servicios que ya tiene. Si `Microsoft.Storage` ya está, no la toca. Si falta, `az network vnet subnet update --service-endpoints` lo agrega. Esa opción reemplaza la lista completa, por eso se le pasan también los servicios que ya había. Cada subred modificada queda anotada en el reporte con la palabra `CAMBIO`, por si hay que revertir.
 
 **C. Comprobar el resultado.** Vuelve a leer cada subred en Azure y confirma que `Microsoft.Storage` aparece.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 6: ACTIVAR MICROSOFT.STORAGE ====="
 
 echo "[6.A] Comprobar que se puede aplicar"
@@ -341,8 +340,9 @@ for SUBRED in $SUBREDES; do
   else
     az network vnet subnet update --ids "$SUBRED" \
       --service-endpoints $ACTUALES Microsoft.Storage \
-      --output none || { echo "[6.B] ERROR al activar"; exit 1; }
-    echo "$SUBRED" >> ~/deploy-0001-subredes.txt
+      --query "{subred:name, estado:provisioningState}" \
+      --output yaml || { echo "[6.B] ERROR al activar"; exit 1; }
+    echo "CAMBIO subred-activada $SUBRED"
     echo "[6.B] OK - activado"
   fi
 
@@ -355,7 +355,7 @@ for SUBRED in $SUBREDES; do
     && echo "[6.C] OK" || { echo "[6.C] ERROR"; exit 1; }
 done
 echo "===== FIN PASO 6 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[6.A] OK`, un `[6.B] OK` y un `[6.C] OK` por cada subred, y `FIN PASO 6`. Puede tardar unos minutos.
@@ -373,13 +373,13 @@ El PASO 6 abrió el camino desde la red. Este paso hace que el storage account a
 
 **A. Ver las redes permitidas.** Vuelve a obtener las subredes del AKS y muestra las que el storage account ya permite.
 
-**B. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--subnet` recibe su identificador completo. Si ya estaba permitida, no la toca. Cada subred agregada queda anotada en Cloud Shell y en el reporte, por si hay que revertir.
+**B. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--subnet` recibe su identificador completo. Si ya estaba permitida, no la toca. Cada subred agregada queda anotada en el reporte con la palabra `CAMBIO`, por si hay que revertir.
 
 **C. Comprobar el resultado.** Vuelve a leer el storage account y confirma que todas las subredes aparecen.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== PASO 7: PERMITIR SUBREDES EN EL STORAGE ====="
 
 echo "[7.A] Redes permitidas antes"
@@ -410,8 +410,9 @@ for SUBRED in $SUBREDES; do
       --resource-group "$A_RESOURCE_GROUP" \
       --account-name "$A_STORAGE_001" \
       --subnet "$SUBRED" \
-      --output none || { echo "[7.B] ERROR al agregar"; exit 1; }
-    echo "$SUBRED" >> ~/deploy-0001-reglas.txt
+      --query "{cuenta:name, estado:provisioningState}" \
+      --output yaml || { echo "[7.B] ERROR al agregar"; exit 1; }
+    echo "CAMBIO subred-permitida $SUBRED"
     echo "[7.B] OK - agregada"
   fi
 done
@@ -429,7 +430,7 @@ for SUBRED in $SUBREDES; do
 done
 echo "[7.C] OK"
 echo "===== FIN PASO 7 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[7.A] OK`, un `[7.B] OK` por cada subred, `[7.C] OK` y `FIN PASO 7`.
@@ -445,22 +446,22 @@ Es la única vez que tienes que copiar resultados.
 
 **Subpasos**
 
-**A. Mostrar el reporte.** Copia y pega este bloque. `clear` limpia la pantalla, para que solo quede el reporte. Después `grep` comprueba que están del PASO 2 al PASO 7 y cuenta las líneas con error, y se imprime todo lo guardado. Se omiten los valores vacíos (`null`) para que haya menos que copiar.
+**A. Mostrar el reporte.** Copia y pega este bloque. `clear` limpia la pantalla, para que solo quede el reporte. Después `grep` comprueba que están del PASO 2 al PASO 7 y cuenta las líneas con error, y se imprime todo lo que mostraron los pasos. Se omiten los valores vacíos (`null`) para que haya menos que copiar.
 
 ```bash
 (
 clear
 echo "##### INICIO DEL REPORTE deploy-0001 #####"
-if [ -s ~/deploy-0001.txt ]; then
+if [ -n "$REPORTE_0001" ]; then
   for PASO in 2 3 4 5 6 7; do
-    grep -q "FIN PASO $PASO " ~/deploy-0001.txt && echo "PASO $PASO: completo" || echo "PASO $PASO: INCOMPLETO"
+    echo "$REPORTE_0001" | grep "FIN PASO $PASO " > /dev/null && echo "PASO $PASO: completo" || echo "PASO $PASO: INCOMPLETO"
   done
-  echo "Lineas con error: $(grep -c '^\[R\?[0-9]*\.[A-Z]\] ERROR' ~/deploy-0001.txt)"
-  echo "Lineas guardadas: $(grep -vc '^ *[A-Za-z]*: null$' ~/deploy-0001.txt)"
-  grep -v '^ *[A-Za-z]*: null$' ~/deploy-0001.txt
+  echo "Lineas con error: $(echo "$REPORTE_0001" | grep -c '^\[R\?[0-9]*\.[A-Z]\] ERROR')"
+  echo "Lineas del reporte: $(echo "$REPORTE_0001" | grep -vc '^ *[A-Za-z]*: null$')"
+  echo "$REPORTE_0001" | grep -v '^ *[A-Za-z]*: null$'
   echo "[8.A] OK"
 else
-  echo "[8.A] ERROR - no hay reporte guardado en esta sesion"
+  echo "[8.A] ERROR - no hay reporte en esta sesion"
 fi
 echo "##### FIN DEL REPORTE deploy-0001 #####"
 )
@@ -476,9 +477,11 @@ echo "##### FIN DEL REPORTE deploy-0001 #####"
 
 ## Cómo revertir
 
-**Haz esta parte solo si te lo piden.** Quita únicamente lo que agregó este deploy; lo que ya existía antes no se toca. Primero repite el PASO 1 con el mismo bloque de variables, luego haz estos dos pasos en orden y, al final, el PASO 8 para enviar el reporte.
+**Haz esta parte solo si te lo piden.** Quita únicamente lo que agregó este deploy; lo que ya existía antes no se toca.
 
-Si aparece `ERROR - no hay cambios anotados`, Cloud Shell ya borró las anotaciones. No se cambia nada: detente, haz el PASO 8 y envía el resultado. Las instrucciones para revertir se prepararán con el reporte original.
+Hazlo en la misma ventana de Cloud Shell en la que ejecutaste los pasos. Haz primero REVERTIR PASO 7, luego REVERTIR PASO 6 y, al final, repite el PASO 8 para enviar el reporte.
+
+**Si ya cerraste esa ventana, no hagas nada de esta parte.** Escribe en los comentarios de la tarea: `deploy-0001: necesito revertir`. Las instrucciones se prepararán con el reporte que enviaste.
 
 ## **REVERTIR PASO 7: Quitar las subredes del storage account**
 
@@ -487,21 +490,22 @@ Si aparece `ERROR - no hay cambios anotados`, Cloud Shell ya borró las anotacio
 
 **Subpasos**
 
-**A. Leer lo que se agregó.** Busca las subredes anotadas en el PASO 7. Si no hay, se detiene sin cambiar nada.
+**A. Leer lo que se agregó.** `sed` busca en el reporte de esta sesión las subredes que agregó el PASO 7. Si no hay, se detiene sin cambiar nada.
 
-**B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas. Al terminar, `mv` marca las anotaciones como revertidas para no repetir la acción.
+**B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== REVERTIR PASO 7 ====="
 
 echo "[R7.A] Leer lo que se agrego"
-[ -s ~/deploy-0001-reglas.txt ] || { echo "[R7.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
-cat ~/deploy-0001-reglas.txt
+SUBREDES=$(echo "$REPORTE_0001" | sed -n 's/^CAMBIO subred-permitida //p' | sort -u)
+[ -n "$SUBREDES" ] || { echo "[R7.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+echo "$SUBREDES"
 echo "[R7.A] OK"
 
-for SUBRED in $(sort -u ~/deploy-0001-reglas.txt); do
+for SUBRED in $SUBREDES; do
   echo "[R7.B] Quitar $SUBRED"
   az storage account network-rule remove \
     --subscription "$A_SUBSCRIPTION_ID" \
@@ -512,9 +516,8 @@ for SUBRED in $(sort -u ~/deploy-0001-reglas.txt); do
     --output yaml \
     && echo "[R7.B] OK" || { echo "[R7.B] ERROR"; exit 1; }
 done
-mv ~/deploy-0001-reglas.txt ~/deploy-0001-reglas-revertido.txt
 echo "===== FIN REVERTIR PASO 7 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[R7.A] OK`, un `[R7.B] OK` por cada subred y `FIN REVERTIR PASO 7`. La lista que se imprime son las redes que quedan permitidas.
@@ -528,21 +531,22 @@ echo "===== FIN REVERTIR PASO 7 ====="
 
 **Subpasos**
 
-**A. Leer lo que se activó.** Busca las subredes anotadas en el PASO 6. Si no hay, se detiene sin cambiar nada.
+**A. Leer lo que se activó.** `sed` busca en el reporte de esta sesión las subredes que activó el PASO 6. Si no hay, se detiene sin cambiar nada.
 
 **B. Quitar Microsoft.Storage.** Lee los servicios de cada subred y vuelve a guardar la lista sin `Microsoft.Storage`. Si no queda ninguno, `[]` guarda la lista vacía.
 
 ```bash
-(
-source ~/variables.sh || exit 1
+REPORTE_0001+=$({
+: "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
 echo "===== REVERTIR PASO 6 ====="
 
 echo "[R6.A] Leer lo que se activo"
-[ -s ~/deploy-0001-subredes.txt ] || { echo "[R6.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
-cat ~/deploy-0001-subredes.txt
+SUBREDES=$(echo "$REPORTE_0001" | sed -n 's/^CAMBIO subred-activada //p' | sort -u)
+[ -n "$SUBREDES" ] || { echo "[R6.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+echo "$SUBREDES"
 echo "[R6.A] OK"
 
-for SUBRED in $(sort -u ~/deploy-0001-subredes.txt); do
+for SUBRED in $SUBREDES; do
   echo "[R6.B] Desactivar en $SUBRED"
   ACTUALES=$(az network vnet subnet show --ids "$SUBRED" \
     --query "serviceEndpoints[].service" \
@@ -554,9 +558,8 @@ for SUBRED in $(sort -u ~/deploy-0001-subredes.txt); do
     --output yaml \
     && echo "[R6.B] OK" || { echo "[R6.B] ERROR"; exit 1; }
 done
-mv ~/deploy-0001-subredes.txt ~/deploy-0001-subredes-revertido.txt
 echo "===== FIN REVERTIR PASO 6 ====="
-) 2>&1 | tee -a ~/deploy-0001.txt
+} 2>&1 | tee /dev/stderr)$'\n'
 ```
 
 **Resultado esperado:** `[R6.A] OK`, un `[R6.B] OK` por cada subred y `FIN REVERTIR PASO 6`. La lista que se imprime son los servicios que quedan activos.
