@@ -1,0 +1,6 @@
+# Solo se versiona la plantilla; los archivos con valores reales quedan fuera.
+/environments/*
+!/environments/variables.sample.sh
+
+# Reportes devueltos por quien ejecuta los deploys.
+deploy-*.txt

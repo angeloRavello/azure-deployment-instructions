@@ -1,0 +1,65 @@
+# Instrucciones del repositorio
+
+Este repo contiene despliegues manuales de Azure: documentos con comandos de Azure CLI que **una persona** copia y pega en Azure Cloud Shell (Bash). El asistente no tiene acceso a Azure: solo conoce lo que esa persona devuelve en el reporte. Todo el contenido se escribe en español.
+
+## Estructura
+
+- `deploys/deploy-NNNN.md`: un archivo por despliegue, con numeración correlativa. `deploy-0001.md` es la referencia de formato.
+- `services/<servicio>.md`: qué es cada servicio de Azure, cómo se usa aquí y su documentación oficial.
+- `environments/variables.sample.sh`: única plantilla versionada. Los valores reales van en `environments/<nombre>/variables.sh`, que git ignora.
+
+## Flujo de trabajo
+
+1. Todo cambio se guarda en `master`. No se crean otras ramas ni pull requests salvo petición expresa.
+2. **No crees `deploy-NNNN+1` hasta que el usuario confirme que el anterior terminó bien.** Al confirmarlo, cambia su línea `Estado` a `CONFIRMADO` y crea el siguiente.
+3. Si un deploy falla, corrige ese mismo archivo mientras esté `PENDIENTE`. Uno `CONFIRMADO` no se modifica: los cambios van en un deploy nuevo.
+4. No supongas cómo está configurado un recurso. Si falta información, el deploy debe consultarla antes de cambiar nada.
+
+## Reglas de un deploy
+
+**Pasos**
+- Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
+- Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/`, si modifica algo o es solo lectura, los subpasos, un único bloque para copiar y el resultado esperado.
+- Los subpasos se numeran `N.1`, `N.2`… Cada uno explica en detalle su comando y sus opciones, e imprime `[N.M] OK` o `[N.M] ERROR`.
+- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Incluye cómo revertirlo.
+
+**Quien ejecuta**
+- No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas decidir, interpretar ni editar comandos.
+- No menciones que existen varios ambientes ni sus nombres. Para esa persona solo existe el archivo `variables.sh` que recibió. Lo que cambie entre ambientes va en una variable.
+
+**Devolver información**
+- Un solo envío por deploy: todos los pasos acumulan su salida en `~/deploy-NNNN.txt`, y el último paso indica descargarlo y adjuntarlo en los comentarios. Nunca pidas capturas de pantalla.
+- Nunca imprimas claves, cadenas de conexión ni tokens: quedarían en el reporte.
+
+**Bloques Bash**
+- Cada bloque es independiente, porque Cloud Shell se cierra por inactividad. Va dentro de `( ... ) 2>&1 | tee -a ~/deploy-NNNN.txt` y empieza con `source ~/variables.sh || exit 1`. Los paréntesis hacen que `exit` no cierre la sesión.
+- Pasa siempre `--subscription` y `--resource-group` (o `--ids`) con las variables del componente. No uses `az account set`: un deploy puede tocar varias suscripciones.
+- Las consultas JMESPath con acentos graves van entre comillas simples; entre dobles, Bash las ejecutaría.
+
+## Variables
+
+Formato `<TIPO>_<ALIAS>_<ATRIBUTO>`. El alias describe la **responsabilidad**, no el ambiente ni un número, y permite varios componentes del mismo tipo (`ST_QUEUES_NAME`, `ST_BACKUPS_NAME`).
+
+- `SUB_<ALIAS>_ID`: suscripción.
+- `RG_<ALIAS>_NAME`, `RG_<ALIAS>_SUB`: grupo de recursos y su suscripción.
+- `<TIPO>_<ALIAS>_NAME`, `_RG`, `_SUB`: componente. `_RG` y `_SUB` apuntan a las variables anteriores; no repiten el valor.
+
+Al necesitar una variable nueva, agrégala a `variables.sample.sh` y avisa al usuario para que la copie en sus archivos. En los deploys usa siempre las variables del componente (`$AKS_MAIN_RG`), no las del grupo.
+
+## Servicios
+
+Antes de usar un servicio en un deploy, comprueba que existe su archivo en `services/`; si no, créalo en el mismo commit. Contenido: qué es, conceptos necesarios para entender los pasos, cómo se usa en este repo y enlaces oficiales.
+
+## Validación
+
+No hay build ni tests. Antes de guardar un deploy, revisa la sintaxis de sus bloques:
+
+```bash
+awk '/^```bash$/{f=1;next} /^```$/{f=0} f' deploys/deploy-0001.md | bash -n && echo OK
+```
+
+Comprueba también que la plantilla es lo único versionado en `environments/`:
+
+```bash
+git ls-files environments
+```
