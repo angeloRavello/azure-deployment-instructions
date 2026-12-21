@@ -490,7 +490,7 @@ Hazlo en la misma ventana de Cloud Shell en la que ejecutaste los pasos. Haz pri
 
 **Subpasos**
 
-**A. Leer lo que se agregó.** `sed` busca en el reporte de esta sesión las subredes que agregó el PASO 7. Si no hay, se detiene sin cambiar nada.
+**A. Leer lo que se agregó.** `sed` busca en el reporte de esta sesión las subredes que agregó el PASO 7. Si no hay, lo indica y termina sin cambiar nada; no es un error.
 
 **B. Quitar cada subred.** `az storage account network-rule remove` quita de la lista solo las subredes anotadas.
 
@@ -501,7 +501,7 @@ echo "===== REVERTIR PASO 7 ====="
 
 echo "[R7.A] Leer lo que se agrego"
 SUBREDES=$(echo "$REPORTE_0001" | sed -n 's/^CAMBIO subred-permitida //p' | sort -u)
-[ -n "$SUBREDES" ] || { echo "[R7.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+[ -n "$SUBREDES" ] || { echo "[R7.A] OK - el PASO 7 no hizo cambios en esta sesion, no hay nada que revertir"; echo "===== FIN REVERTIR PASO 7 ====="; exit 0; }
 echo "$SUBREDES"
 echo "[R7.A] OK"
 
@@ -531,7 +531,7 @@ echo "===== FIN REVERTIR PASO 7 ====="
 
 **Subpasos**
 
-**A. Leer lo que se activó.** `sed` busca en el reporte de esta sesión las subredes que activó el PASO 6. Si no hay, se detiene sin cambiar nada.
+**A. Leer lo que se activó.** `sed` busca en el reporte de esta sesión las subredes que activó el PASO 6. Si no hay, lo indica y termina sin cambiar nada; no es un error.
 
 **B. Quitar Microsoft.Storage.** Lee los servicios de cada subred y vuelve a guardar la lista sin `Microsoft.Storage`. Si no queda ninguno, `[]` guarda la lista vacía.
 
@@ -542,7 +542,7 @@ echo "===== REVERTIR PASO 6 ====="
 
 echo "[R6.A] Leer lo que se activo"
 SUBREDES=$(echo "$REPORTE_0001" | sed -n 's/^CAMBIO subred-activada //p' | sort -u)
-[ -n "$SUBREDES" ] || { echo "[R6.A] ERROR - no hay cambios anotados. No se cambio nada"; exit 1; }
+[ -n "$SUBREDES" ] || { echo "[R6.A] OK - el PASO 6 no hizo cambios en esta sesion, no hay nada que revertir"; echo "===== FIN REVERTIR PASO 6 ====="; exit 0; }
 echo "$SUBREDES"
 echo "[R6.A] OK"
 
