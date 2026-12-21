@@ -18,9 +18,12 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 ## Reglas de un deploy
 
 **Pasos**
+- Solo hay dos niveles: pasos y subpasos. No uses fases, sub-subpasos ni otras listas numeradas; lo que no sea una acción va como texto o viñetas.
+- Los pasos se titulan en negrita `## **PASO 1: Título**`, `## **PASO 2: Título**`…
+- Los subpasos empiezan con una letra y su título en negrita, `**A. Título.** Explicación`, sin viñeta. Las letras vuelven a empezar en `A` en cada paso.
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
 - Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/`, si modifica algo o es solo lectura, los subpasos, un único bloque para copiar y el resultado esperado.
-- Los subpasos se numeran `N.1`, `N.2`… Cada uno explica en detalle su comando y sus opciones, e imprime `[N.M] OK` o `[N.M] ERROR`.
+- Cada subpaso explica en detalle su comando y sus opciones, e imprime el número del paso y su letra: `[3.A] OK` o `[3.A] ERROR`.
 - Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Incluye cómo revertirlo.
 
 **Quien ejecuta**
