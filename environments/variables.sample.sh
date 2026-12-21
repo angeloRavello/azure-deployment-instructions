@@ -27,4 +27,3 @@ export A_SUBSCRIPTION_ID="<id-de-la-suscripcion>"
 export A_RESOURCE_GROUP="<grupo-de-recursos>"
 export A_AKS_001="<nombre-del-aks>"                  # Clúster donde corren los pods
 export A_STORAGE_001="<nombre-del-storage-account>"  # Cuenta que contiene las queues
-echo "VARIABLES CARGADAS:"; env | grep -E '^[A-Z]_[A-Z0-9_]+=' | sort

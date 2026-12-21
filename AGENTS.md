@@ -19,7 +19,7 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 
 - **AKS → Storage (queues): service endpoint.** Se activa `Microsoft.Storage` en las subredes del AKS y se agregan esas subredes a las redes permitidas del storage account. No propongas private endpoint ni DNS privado salvo que el usuario lo pida.
 - Para esto el storage account necesita `publicNetworkAccess` activo; el acceso se limita por subred. No cambies su acción por defecto a `Deny` sin que el usuario lo pida: puede cortar a otros clientes.
-- `az network vnet subnet update --service-endpoints` **reemplaza** la lista: incluye siempre los servicios que la subred ya tenía.
+- `az network vnet subnet update --service-endpoints` **reemplaza** la lista de servicios de la subred. Para activar uno sin quitar los demás usa `--add serviceEndpoints service=<servicio>`.
 
 ## Reglas de un deploy
 
@@ -28,38 +28,28 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 - Los pasos se titulan en negrita `## **PASO 1: Título**`, `## **PASO 2: Título**`…
 - Los subpasos empiezan con una letra y su título en negrita, `**A. Título.** Explicación`, sin viñeta. Las letras vuelven a empezar en `A` en cada paso.
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
-- Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/`, si modifica algo o es solo lectura, los subpasos, un único bloque para copiar y el resultado esperado.
-- Cada subpaso explica en detalle su comando y sus opciones, e imprime el número del paso y su letra: `[3.A] OK` o `[3.A] ERROR`.
-- Si un paso crea o modifica algo, un subpaso comprueba antes si ya existe (para poder repetirlo sin daño) y otro consulta después el resultado real. Imprime cada cambio real como `CAMBIO <tipo> <id>`: revertir lee esas líneas de `REPORTE_NNNN` y quita solo eso. Si no hay ninguna, se detiene sin cambiar nada. Si la sesión ya se cerró, la reversión se prepara aparte con el reporte recibido.
-- La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR PASO N: Título**`, del último cambio al primero y con etiquetas `[RN.A]`. Indica que solo se hace si se lo piden.
-- Si un paso falla, los que modifican algo después no deben ejecutarse: quien ejecuta se detiene y va al paso de enviar el reporte.
+- Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/` y si modifica algo o es solo lectura.
+- **Cada subpaso es una sola instrucción**, con su propio bloque. Lleva: explicación detallada del comando y sus opciones, el bloque, **Debe salir** (el resultado esperado) y **Copiar en los comentarios como** `3.A` (número del paso y letra).
+- Si un paso crea o modifica algo, debe poder repetirse sin daño, y su último subpaso consulta el resultado real en Azure.
+- La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR PASO N: Título**`, del último cambio al primero y con códigos `RN.A`. Indica que solo se hace si se lo piden y cuándo no debe usarse.
 
 **Quien ejecuta**
 - **Solo puede copiar, pegar y presionar Enter en Cloud Shell.** No tiene acceso a los archivos de esa máquina: nunca le pidas subir, descargar, abrir ni editar un archivo, ni usar `code`, `nano` o `vim`.
 - **No se puede guardar ni crear ningún archivo en Cloud Shell**, tampoco desde los comandos: nada de `>`, `>>`, `tee archivo`, `cat > archivo` ni archivos temporales. Si un comando necesita un YAML o JSON, pásalo en línea o por la entrada estándar (`kubectl apply -f - <<'FIN'`).
-- Todo el deploy se ejecuta en **la misma sesión de terminal**. Las variables se declaran una sola vez, en el PASO 1, y lo que deba recordarse entre pasos va en variables de la sesión.
-- No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas decidir, interpretar ni editar comandos.
+- Todo el deploy se ejecuta en **la misma sesión de terminal**. Las variables se declaran una sola vez, en el PASO 1, y lo que deba recordarse entre pasos va en variables de la sesión (`A_AKS_001_SUBNETS`).
+- No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas interpretar ni editar comandos. Su única decisión es comparar con **Debe salir**: si no coincide o aparece `ERROR`, lo pega en los comentarios y se detiene.
 - No menciones que existen varios ambientes ni sus nombres. Para esa persona solo existe el bloque de variables que recibió como texto y que pega en el PASO 1. Lo que cambie entre ambientes va en una variable.
 
 **Devolver información**
-- Un solo envío por deploy: todos los pasos acumulan su salida en la variable `REPORTE_NNNN`, y el último la imprime entera para copiarla de la pantalla y pegarla en los comentarios. Nunca pidas capturas ni archivos adjuntos.
-- Ese último paso limpia la pantalla, imprime el reporte entre las líneas `INICIO DEL REPORTE` y `FIN DEL REPORTE` e indica cuántas líneas tiene, para detectar si se copió incompleto.
-- **Cada instrucción imprime algo.** Si un comando no devuelve nada (`export`, una asignación `X=$(...)`, `kubectl label`, un `az ... delete`), la instrucción siguiente consulta y muestra lo que se hizo. No basta con imprimir `OK`: tiene que verse el valor o el estado real.
-- No uses `--output none` ni ocultes errores con `2>/dev/null`. Si una lista puede salir vacía, imprime `ninguno`, para distinguir «no hay» de «no se ejecutó».
-- El reporte se copia a mano: elige con `--query` solo los datos útiles.
-- Nunca imprimas claves, cadenas de conexión ni tokens: quedarían en el reporte.
+- Quien ejecuta copia el resultado de **cada instrucción, una por una**, y lo pega en los comentarios con su código. No acumules resultados ni prepares un reporte final, salvo que el usuario lo pida.
+- **Deja que Azure CLI imprima su propio resultado**, en su formato por defecto. No uses `echo` para títulos, separadores, `OK`/`ERROR` ni para repetir valores; solo si no hay otra forma de mostrar un dato imprescindible.
+- Si una instrucción no devuelve nada (`export`, una asignación `X=$(...)`, un `az ... delete`), dilo en su subpaso, y la instrucción siguiente consulta y muestra lo que se hizo.
+- Elige con `--query` solo los datos útiles, con nombres claros en español: así el resultado se entiende solo y hay menos que copiar. No uses `--output none` ni `2>/dev/null`.
+- Nunca pidas capturas ni archivos adjuntos, y nunca imprimas claves, cadenas de conexión ni tokens.
 
 **Bloques Bash**
-- Cada bloque tiene esta forma. La primera línea detiene el paso si se perdió la sesión; `tee /dev/stderr` muestra la salida en pantalla mientras se guarda en la variable; `exit` solo termina el bloque, no la sesión:
-
-  ```text
-  REPORTE_NNNN+=$({
-  : "${A_SUBSCRIPTION_ID:?ERROR - faltan las variables, vuelve al PASO 1}"
-  ...
-  } 2>&1 | tee /dev/stderr)$'\n'
-  ```
-
-- Lo que se asigna dentro de un bloque no llega a los siguientes: cada paso vuelve a consultar lo que necesita.
+- Escribe los comandos de la forma más simple posible, una opción por línea. Usa `for` solo cuando la cantidad de elementos no se conoce de antemano. Evita funciones, condicionales y scripts.
+- No uses `exit`: cerraría la sesión.
 - Pasa siempre `--subscription` y `--resource-group` (o `--ids`) con las variables del grupo del componente. No uses `az account set`: un deploy puede tocar varias suscripciones.
 - Las consultas JMESPath con acentos graves van entre comillas simples; entre dobles, Bash las ejecutaría.
 

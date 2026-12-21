@@ -11,8 +11,7 @@ Una terminal dentro del portal de Azure, ya autenticada con tu usuario y con Azu
 ## Cómo se usa en este repo
 - Solo se copia, se pega y se presiona Enter. No se crea, sube, descarga ni edita ningún archivo.
 - Todo el deploy se hace en la misma sesión. Las variables se cargan una vez, en el PASO 1.
-- `REPORTE_NNNN+=$({ ... } 2>&1 | tee /dev/stderr)` ejecuta el paso, muestra su salida en pantalla y la agrega a una variable. `2>&1` incluye también los mensajes de error.
-- El último paso imprime esa variable para copiarla y pegarla en los comentarios.
+- El resultado de cada instrucción se copia de la pantalla y se pega en los comentarios con su código, por ejemplo `3.A`.
 
 ## Documentación oficial
 - <https://learn.microsoft.com/azure/cloud-shell/overview>
