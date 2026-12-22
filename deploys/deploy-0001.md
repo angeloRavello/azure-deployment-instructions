@@ -7,9 +7,9 @@
 **Qué cambia en Azure:**
 
 - **PASO 6:** activa `Microsoft.Storage` en las subredes que usa el AKS.
-- **PASO 7:** agrega esas subredes a las redes permitidas del storage account.
+- **PASO 8:** agrega esas subredes a las redes permitidas del storage account.
 
-Los demás pasos solo consultan. No se borra nada ni se cierra ningún acceso que ya exista.
+Los demás pasos solo consultan. Ningún paso consulta y cambia a la vez. No se borra nada ni se cierra ningún acceso que ya exista.
 
 **Cuándo ejecutarlo:** en el horario acordado. Durante el PASO 6 las conexiones abiertas entre el AKS y cualquier storage account pueden cortarse unos segundos.
 
@@ -29,7 +29,7 @@ Cómo ejecutar:
 
 **Si aparece `ERROR`, o el resultado no es el que dice «Debe salir»:** pégalo en los comentarios y detente. No hagas los pasos siguientes.
 
-**Si Cloud Shell se cierra:** repite el PASO 1 y el PASO 3, y continúa en el paso donde estabas. Repetir los pasos no duplica ningún cambio.
+**Si Cloud Shell se cierra:** repite del PASO 1 al PASO 4, y continúa en el paso donde estabas. Repetir los pasos no duplica ningún cambio.
 
 ---
 
@@ -108,7 +108,7 @@ az aks show \
 - **Debe salir:** `subred` con un texto que empieza por `/subscriptions/`. Si `subred` es `null`, detente.
 - **Copiar en los comentarios como:** `3.B`
 
-**C. Guardar las subredes en una variable.** Repite la consulta y guarda los identificadores en la variable `A_AKS_001_SUBNETS`. `--output tsv` los devuelve como texto simple, `grep` descarta los vacíos y `sort -u` quita los repetidos. No muestra ningún resultado; el PASO 4 lo comprueba.
+**C. Guardar las subredes en una variable.** Repite la consulta y guarda los identificadores en la variable `A_AKS_001_SUBNETS`. `--output tsv` hace que el resultado salga como texto simple, sin comillas ni llaves; no crea ningún archivo. Después, `grep` descarta los vacíos y `sort -u` quita los repetidos. No muestra ningún resultado; el PASO 4 lo comprueba.
 
 ```bash
 A_AKS_001_SUBNETS=$(az aks show \
@@ -129,7 +129,7 @@ A_AKS_001_SUBNETS=$(az aks show \
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** no
 
-Muestra cómo están las subredes **antes** del cambio.
+Muestra cómo están las subredes **antes** del cambio y anota cuáles no tienen todavía `Microsoft.Storage`. El PASO 6 solo cambiará esas.
 
 **A. Ver los servicios activos en cada subred.** `for` repite el comando con cada subred guardada en el PASO 3. `az network vnet subnet show` lee la subred; `--ids` la identifica por completo. En `servicios` salen los que ya tiene activos; `null` o `[]` significa ninguno.
 
@@ -143,6 +143,29 @@ done
 
 - **Debe salir:** un resultado por cada subred. Si no sale ninguno, detente.
 - **Copiar en los comentarios como:** `4.A`
+
+**B. Guardar las subredes pendientes en una variable.** Lee otra vez cada subred. El filtro de `--query` devuelve su identificador solo si no tiene `Microsoft.Storage`, y el resultado queda en la variable `A_AKS_001_SUBNETS_PENDING`. `--output tsv` lo da como texto simple. No muestra ningún resultado; el subpaso C lo comprueba.
+
+```bash
+A_AKS_001_SUBNETS_PENDING=$(for SUBRED in $A_AKS_001_SUBNETS; do
+  az network vnet subnet show \
+    --ids "$SUBRED" \
+    --query '[@][?!(serviceEndpoints[?starts_with(service, `"Microsoft.Storage"`)])].id' \
+    --output tsv
+done)
+```
+
+- **Debe salir:** nada.
+- **Copiar en los comentarios:** nada.
+
+**C. Ver las subredes pendientes.** `declare -p` muestra el contenido de una variable de la sesión. Sale todo seguido: `\n` separa una subred de la siguiente.
+
+```bash
+declare -p A_AKS_001_SUBNETS_PENDING
+```
+
+- **Debe salir:** las subredes que en `4.A` no tenían `Microsoft.Storage`. Si todas lo tenían, sale vacío (`""`): no es un error, continúa.
+- **Copiar en los comentarios como:** `4.C`
 
 ---
 
@@ -171,18 +194,14 @@ az storage account show \
 ## **PASO 6: Activar Microsoft.Storage en las subredes del AKS**
 
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
-- **Modifica Azure:** **sí**, las subredes que usa el AKS
+- **Modifica Azure:** **sí**, las subredes pendientes del PASO 4
 
 Activa el *service endpoint* `Microsoft.Storage`. Con él, el tráfico de la subred hacia los storage accounts va por la red interna de Azure, y el storage account puede reconocer de qué subred viene.
 
-**A. Activar el servicio.** Para cada subred, la primera parte lee sus servicios y busca `Microsoft.Storage`. Solo si no está (`||`), `az network vnet subnet update` lo activa: `--add serviceEndpoints` lo agrega a la lista sin quitar los demás. Puede tardar unos minutos.
+**A. Activar el servicio.** `for` repite el comando con cada subred pendiente. `az network vnet subnet update` cambia la subred, y `--add serviceEndpoints` agrega el servicio a la lista sin quitar los demás. Puede tardar unos minutos.
 
 ```bash
-for SUBRED in $A_AKS_001_SUBNETS; do
-  az network vnet subnet show \
-    --ids "$SUBRED" \
-    --query "serviceEndpoints[].service" \
-    --output tsv | grep -i '^Microsoft\.Storage' ||
+for SUBRED in $A_AKS_001_SUBNETS_PENDING; do
   az network vnet subnet update \
     --ids "$SUBRED" \
     --add serviceEndpoints service=Microsoft.Storage \
@@ -190,10 +209,19 @@ for SUBRED in $A_AKS_001_SUBNETS; do
 done
 ```
 
-- **Debe salir:** por cada subred, sus datos con `"estado": "Succeeded"`, o solo el texto `Microsoft.Storage` si ya estaba activo.
+- **Debe salir:** un `"estado": "Succeeded"` por cada subred de `4.C`. Si `4.C` salió vacío, no sale nada.
 - **Copiar en los comentarios como:** `6.A`
 
-**B. Comprobar el resultado.** Vuelve a leer las subredes en Azure. Es el mismo comando que `4.A`.
+---
+
+## **PASO 7: Comprobar las subredes**
+
+- **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
+- **Modifica Azure:** no
+
+Lee las subredes en Azure para confirmar el cambio del PASO 6.
+
+**A. Ver los servicios activos.** Es el mismo comando que `4.A`.
 
 ```bash
 for SUBRED in $A_AKS_001_SUBNETS; do
@@ -204,11 +232,11 @@ done
 ```
 
 - **Debe salir:** en cada subred, `servicios` incluye `Microsoft.Storage` y los que ya salían en `4.A`.
-- **Copiar en los comentarios como:** `6.B`
+- **Copiar en los comentarios como:** `7.A`
 
 ---
 
-## **PASO 7: Permitir las subredes del AKS en el storage account**
+## **PASO 8: Permitir las subredes del AKS en el storage account**
 
 - **Componente:** [Azure Queue Storage](../services/queue-storage.md)
 - **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
@@ -229,9 +257,18 @@ done
 ```
 
 - **Debe salir:** un `"estado": "Succeeded"` por cada subred.
-- **Copiar en los comentarios como:** `7.A`
+- **Copiar en los comentarios como:** `8.A`
 
-**B. Comprobar el resultado.** Vuelve a leer el storage account en Azure. Es el mismo comando que `5.A`.
+---
+
+## **PASO 9: Comprobar el storage account**
+
+- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
+- **Modifica Azure:** no
+
+Lee el storage account en Azure para confirmar el cambio del PASO 8.
+
+**A. Ver las reglas de acceso.** Es el mismo comando que `5.A`.
 
 ```bash
 az storage account show \
@@ -242,7 +279,7 @@ az storage account show \
 ```
 
 - **Debe salir:** `subredesPermitidas` incluye todas las subredes de `3.B` y las que ya salían en `5.A`.
-- **Copiar en los comentarios como:** `7.B`
+- **Copiar en los comentarios como:** `9.A`
 
 ---
 
@@ -252,12 +289,12 @@ az storage account show \
 
 Para quien pide revertir: estos comandos actúan sobre todas las subredes del AKS. Compara antes `4.A` y `5.A`: si alguna ya tenía `Microsoft.Storage` o ya estaba permitida, no uses estos comandos, porque quitarían algo anterior a este deploy.
 
-## **REVERTIR PASO 7: Quitar las subredes del storage account**
+## **REVERTIR 1: Quitar las subredes del storage account**
 
 - **Componente:** [Azure Queue Storage](../services/queue-storage.md)
 - **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
 
-Va primero, porque depende de lo que hizo el PASO 6.
+Deshace el PASO 8. Va primero, porque depende de lo que hizo el PASO 6.
 
 **A. Quitar las subredes.** `az storage account network-rule remove` quita cada subred del AKS de la lista. Las demás redes permitidas no se tocan.
 
@@ -273,9 +310,18 @@ done
 ```
 
 - **Debe salir:** un `"estado": "Succeeded"` por cada subred.
-- **Copiar en los comentarios como:** `R7.A`
+- **Copiar en los comentarios como:** `R1.A`
 
-**B. Comprobar el resultado.** Vuelve a leer el storage account en Azure.
+---
+
+## **REVERTIR 2: Comprobar el storage account**
+
+- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
+- **Modifica Azure:** no
+
+Lee el storage account en Azure para confirmar el cambio.
+
+**A. Ver las reglas de acceso.** Es el mismo comando que `5.A`.
 
 ```bash
 az storage account show \
@@ -286,37 +332,73 @@ az storage account show \
 ```
 
 - **Debe salir:** `subredesPermitidas` igual que en `5.A`.
-- **Copiar en los comentarios como:** `R7.B`
+- **Copiar en los comentarios como:** `R2.A`
 
 ---
 
-## **REVERTIR PASO 6: Desactivar Microsoft.Storage en las subredes**
+## **REVERTIR 3: Consultar los servicios que se conservan**
+
+- **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
+- **Modifica Azure:** no
+
+Anota qué servicios debe conservar cada subred, para no quitarlos en REVERTIR 4.
+
+**A. Guardar los servicios en una variable.** Por cada subred, `--query` devuelve una línea con su identificador y todos sus servicios menos `Microsoft.Storage`. El resultado queda en la variable `A_AKS_001_SUBNETS_KEEP`. No muestra ningún resultado; el subpaso B lo comprueba.
+
+```bash
+A_AKS_001_SUBNETS_KEEP=$(for SUBRED in $A_AKS_001_SUBNETS; do
+  az network vnet subnet show \
+    --ids "$SUBRED" \
+    --query '[[id, join(`" "`, serviceEndpoints[?service!=`"Microsoft.Storage"`].service || `[]`)]]' \
+    --output tsv
+done)
+```
+
+- **Debe salir:** nada.
+- **Copiar en los comentarios:** nada.
+
+**B. Ver los servicios que se conservan.** `declare -p` muestra el contenido de una variable de la sesión. Sale todo seguido: `\n` separa una subred de la siguiente.
+
+```bash
+declare -p A_AKS_001_SUBNETS_KEEP
+```
+
+- **Debe salir:** cada subred, seguida de `\t` y de los servicios que tenía en `4.A`. Si falta alguna subred, detente.
+- **Copiar en los comentarios como:** `R3.B`
+
+---
+
+## **REVERTIR 4: Desactivar Microsoft.Storage en las subredes**
 
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** **sí**, las subredes que usa el AKS
 
-Deja cada subred con los servicios que tenía antes.
+Deshace el PASO 6: deja cada subred solo con los servicios anotados en REVERTIR 3.
 
-**A. Quitar el servicio.** Para cada subred, lee sus servicios en `ACTUALES`; si no puede leerla, la salta sin cambiarla. `grep -v` deja en `RESTANTES` todos menos `Microsoft.Storage`, y `az network vnet subnet update --service-endpoints` guarda esa lista. Si no queda ninguno, `[]` guarda la lista vacía.
+**A. Quitar el servicio.** `while read` recorre la variable línea por línea y separa la subred de sus servicios. `az network vnet subnet update --service-endpoints` guarda esa lista en la subred; si no queda ninguno, `[]` guarda la lista vacía. `< /dev/null` evita que el comando consuma las líneas siguientes.
 
 ```bash
-for SUBRED in $A_AKS_001_SUBNETS; do
-  ACTUALES=$(az network vnet subnet show \
-    --ids "$SUBRED" \
-    --query "serviceEndpoints[].service" \
-    --output tsv) || continue
-  RESTANTES=$(grep -vix 'Microsoft\.Storage' <<< "$ACTUALES")
+while read -r SUBRED SERVICIOS; do
   az network vnet subnet update \
     --ids "$SUBRED" \
-    --service-endpoints ${RESTANTES:-[]} \
-    --query "{subred:name, estado:provisioningState, servicios:serviceEndpoints[].service}"
-done
+    --service-endpoints ${SERVICIOS:-[]} \
+    --query "{subred:name, estado:provisioningState, servicios:serviceEndpoints[].service}" < /dev/null
+done <<< "$A_AKS_001_SUBNETS_KEEP"
 ```
 
 - **Debe salir:** por cada subred, `"estado": "Succeeded"` y `servicios` sin `Microsoft.Storage`.
-- **Copiar en los comentarios como:** `R6.A`
+- **Copiar en los comentarios como:** `R4.A`
 
-**B. Comprobar el resultado.** Vuelve a leer las subredes en Azure.
+---
+
+## **REVERTIR 5: Comprobar las subredes**
+
+- **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
+- **Modifica Azure:** no
+
+Lee las subredes en Azure para confirmar el cambio.
+
+**A. Ver los servicios activos.** Es el mismo comando que `4.A`.
 
 ```bash
 for SUBRED in $A_AKS_001_SUBNETS; do
@@ -327,4 +409,4 @@ done
 ```
 
 - **Debe salir:** los mismos `servicios` que en `4.A`.
-- **Copiar en los comentarios como:** `R6.B`
+- **Copiar en los comentarios como:** `R5.A`

@@ -23,6 +23,10 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 
 ## Reglas de un deploy
 
+**Dos reglas que se cumplen siempre**
+- **Nunca se guarda ningún archivo en Cloud Shell**, ni a mano ni desde un comando: nada de `>`, `>>`, `tee`, `cat > archivo`, `--output-file`, descargas ni archivos temporales. Lo que deba recordarse va en variables de la sesión. Si un comando necesita un YAML o JSON, pásalo en línea o por la entrada estándar (`kubectl apply -f - <<'FIN'`).
+- **Un paso lee o escribe, nunca las dos cosas.** Tampoco se mezclan en un mismo comando (`show ... || update ...`, `update --ids $(az ... show ...)`). El orden es siempre: un paso de lectura que muestra el estado actual y guarda en una variable lo que falta cambiar; un paso de escritura que solo cambia lo que dice esa variable; y otro paso de lectura que comprueba el resultado.
+
 **Pasos**
 - Solo hay dos niveles: pasos y subpasos. No uses fases, sub-subpasos ni otras listas numeradas; lo que no sea una acción va como texto o viñetas.
 - Los pasos se titulan en negrita `## **PASO 1: Título**`, `## **PASO 2: Título**`…
@@ -30,20 +34,19 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
 - Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/` y si modifica algo o es solo lectura.
 - **Cada subpaso es una sola instrucción**, con su propio bloque. Lleva: explicación detallada del comando y sus opciones, el bloque, **Debe salir** (el resultado esperado) y **Copiar en los comentarios como** `3.A` (número del paso y letra).
-- Si un paso crea o modifica algo, debe poder repetirse sin daño, y su último subpaso consulta el resultado real en Azure.
-- La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR PASO N: Título**`, del último cambio al primero y con códigos `RN.A`. Indica que solo se hace si se lo piden y cuándo no debe usarse.
+- Un paso de escritura debe poder repetirse sin daño: si se repite toda la secuencia, la lectura previa ya no encuentra nada pendiente.
+- La reversión va al final, bajo `## Cómo revertir`, como `## **REVERTIR 1: Título**`, `## **REVERTIR 2: Título**`…, del último cambio al primero y con códigos `R1.A`. También separa lectura y escritura. Indica que solo se hace si se lo piden y cuándo no debe usarse.
 
 **Quien ejecuta**
 - **Solo puede copiar, pegar y presionar Enter en Cloud Shell.** No tiene acceso a los archivos de esa máquina: nunca le pidas subir, descargar, abrir ni editar un archivo, ni usar `code`, `nano` o `vim`.
-- **No se puede guardar ni crear ningún archivo en Cloud Shell**, tampoco desde los comandos: nada de `>`, `>>`, `tee archivo`, `cat > archivo` ni archivos temporales. Si un comando necesita un YAML o JSON, pásalo en línea o por la entrada estándar (`kubectl apply -f - <<'FIN'`).
-- Todo el deploy se ejecuta en **la misma sesión de terminal**. Las variables se declaran una sola vez, en el PASO 1, y lo que deba recordarse entre pasos va en variables de la sesión (`A_AKS_001_SUBNETS`).
+- Todo el deploy se ejecuta en **la misma sesión de terminal**. Las variables se declaran una sola vez, en el PASO 1, y lo que deba recordarse entre pasos va en variables de la sesión (`A_AKS_001_SUBNETS`, `A_AKS_001_SUBNETS_PENDING`).
 - No des nada por sabido: indica dónde hacer clic, qué pegar, qué debe verse y qué hacer si sale `ERROR`. No le pidas interpretar ni editar comandos. Su única decisión es comparar con **Debe salir**: si no coincide o aparece `ERROR`, lo pega en los comentarios y se detiene.
 - No menciones que existen varios ambientes ni sus nombres. Para esa persona solo existe el bloque de variables que recibió como texto y que pega en el PASO 1. Lo que cambie entre ambientes va en una variable.
 
 **Devolver información**
 - Quien ejecuta copia el resultado de **cada instrucción, una por una**, y lo pega en los comentarios con su código. No acumules resultados ni prepares un reporte final, salvo que el usuario lo pida.
 - **Deja que Azure CLI imprima su propio resultado**, en su formato por defecto. No uses `echo` para títulos, separadores, `OK`/`ERROR` ni para repetir valores; solo si no hay otra forma de mostrar un dato imprescindible.
-- Si una instrucción no devuelve nada (`export`, una asignación `X=$(...)`, un `az ... delete`), dilo en su subpaso, y la instrucción siguiente consulta y muestra lo que se hizo.
+- Si una instrucción no devuelve nada (`export`, una asignación `X=$(...)`, un `az ... delete`), dilo en su subpaso, y la instrucción siguiente muestra lo que se hizo: `declare -p VARIABLE` si fue una variable; si fue un cambio en Azure, el paso de lectura que sigue.
 - Elige con `--query` solo los datos útiles, con nombres claros en español: así el resultado se entiende solo y hay menos que copiar. No uses `--output none` ni `2>/dev/null`.
 - Nunca pidas capturas ni archivos adjuntos, y nunca imprimas claves, cadenas de conexión ni tokens.
 
