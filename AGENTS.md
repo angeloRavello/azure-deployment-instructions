@@ -32,6 +32,7 @@ Este repo contiene despliegues manuales de Azure: documentos con comandos de Azu
 - Los pasos se titulan en negrita `## **PASO 1: Título**`, `## **PASO 2: Título**`…
 - Los subpasos empiezan con una letra y su título en negrita, `**A. Título.** Explicación`, sin viñeta. Las letras vuelven a empezar en `A` en cada paso.
 - Un paso es una acción pequeña y toca como máximo un componente; más de uno solo si es inevitable, explicando por qué.
+- **Termina un componente antes de empezar el siguiente.** Agrupa sus pasos seguidos (consultar, cambiar, comprobar) y no intercales pasos de otro. Empieza por el que los demás necesitan: primero se deja listo el AKS y sus subredes, después el storage account. Explica ese orden al inicio del deploy.
 - Cada paso indica: qué se hace y por qué, el componente con enlace a su archivo en `services/` y si modifica algo o es solo lectura.
 - **Cada subpaso es una sola instrucción**, con su propio bloque. Lleva: explicación detallada del comando y sus opciones, el bloque, **Debe salir** (el resultado esperado) y **Copiar en los comentarios como** `3.A` (número del paso y letra).
 - Un paso de escritura debe poder repetirse sin daño: si se repite toda la secuencia, la lectura previa ya no encuentra nada pendiente.

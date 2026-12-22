@@ -6,12 +6,14 @@
 
 **Qué cambia en Azure:**
 
-- **PASO 6:** activa `Microsoft.Storage` en las subredes que usa el AKS.
+- **PASO 5:** activa `Microsoft.Storage` en las subredes que usa el AKS.
 - **PASO 8:** agrega esas subredes a las redes permitidas del storage account.
 
 Los demás pasos solo consultan. Ningún paso consulta y cambia a la vez. No se borra nada ni se cierra ningún acceso que ya exista.
 
-**Cuándo ejecutarlo:** en el horario acordado. Durante el PASO 6 las conexiones abiertas entre el AKS y cualquier storage account pueden cortarse unos segundos.
+**Orden:** del PASO 3 al PASO 6 se deja listo el AKS. Del PASO 7 al PASO 9 se configura el storage account para que lo acepte.
+
+**Cuándo ejecutarlo:** en el horario acordado. Durante el PASO 5 las conexiones abiertas entre el AKS y cualquier storage account pueden cortarse unos segundos.
 
 ## Antes de empezar
 
@@ -129,7 +131,7 @@ A_AKS_001_SUBNETS=$(az aks show \
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** no
 
-Muestra cómo están las subredes **antes** del cambio y anota cuáles no tienen todavía `Microsoft.Storage`. El PASO 6 solo cambiará esas.
+Muestra cómo están las subredes **antes** del cambio y anota cuáles no tienen todavía `Microsoft.Storage`. El PASO 5 solo cambiará esas.
 
 **A. Ver los servicios activos en cada subred.** `for` repite el comando con cada subred guardada en el PASO 3. `az network vnet subnet show` lee la subred; `--ids` la identifica por completo. En `servicios` salen los que ya tiene activos; `null` o `[]` significa ninguno.
 
@@ -169,29 +171,7 @@ declare -p A_AKS_001_SUBNETS_PENDING
 
 ---
 
-## **PASO 5: Consultar el storage account**
-
-- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
-- **Modifica Azure:** no
-
-Muestra desde dónde acepta conexiones el storage account **antes** del cambio.
-
-**A. Ver las reglas de acceso.** `az storage account show` lee la cuenta. `--query` elige su región, si acepta acceso público y qué subredes e IP permite. No muestra claves.
-
-```bash
-az storage account show \
-  --subscription "$A_SUBSCRIPTION_ID" \
-  --resource-group "$A_RESOURCE_GROUP" \
-  --name "$A_STORAGE_001" \
-  --query "{cuenta:name, region:location, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange}"
-```
-
-- **Debe salir:** la misma `region` que en `3.A`, y `"accesoPublico"` con el valor `"Enabled"` o `null`. Si la región es distinta o el acceso es otro, detente.
-- **Copiar en los comentarios como:** `5.A`
-
----
-
-## **PASO 6: Activar Microsoft.Storage en las subredes del AKS**
+## **PASO 5: Activar Microsoft.Storage en las subredes del AKS**
 
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** **sí**, las subredes pendientes del PASO 4
@@ -210,16 +190,16 @@ done
 ```
 
 - **Debe salir:** un `"estado": "Succeeded"` por cada subred de `4.C`. Si `4.C` salió vacío, no sale nada.
-- **Copiar en los comentarios como:** `6.A`
+- **Copiar en los comentarios como:** `5.A`
 
 ---
 
-## **PASO 7: Comprobar las subredes**
+## **PASO 6: Comprobar las subredes**
 
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** no
 
-Lee las subredes en Azure para confirmar el cambio del PASO 6.
+Lee las subredes en Azure para confirmar el cambio del PASO 5.
 
 **A. Ver los servicios activos.** Es el mismo comando que `4.A`.
 
@@ -232,6 +212,28 @@ done
 ```
 
 - **Debe salir:** en cada subred, `servicios` incluye `Microsoft.Storage` y los que ya salían en `4.A`.
+- **Copiar en los comentarios como:** `6.A`
+
+---
+
+## **PASO 7: Consultar el storage account**
+
+- **Componente:** [Azure Queue Storage](../services/queue-storage.md)
+- **Modifica Azure:** no
+
+Muestra desde dónde acepta conexiones el storage account **antes** del cambio.
+
+**A. Ver las reglas de acceso.** `az storage account show` lee la cuenta. `--query` elige su región, si acepta acceso público y qué subredes e IP permite. No muestra claves.
+
+```bash
+az storage account show \
+  --subscription "$A_SUBSCRIPTION_ID" \
+  --resource-group "$A_RESOURCE_GROUP" \
+  --name "$A_STORAGE_001" \
+  --query "{cuenta:name, region:location, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange}"
+```
+
+- **Debe salir:** la misma `region` que en `3.A`, y `"accesoPublico"` con el valor `"Enabled"` o `null`. Si la región es distinta o el acceso es otro, detente.
 - **Copiar en los comentarios como:** `7.A`
 
 ---
@@ -241,7 +243,7 @@ done
 - **Componente:** [Azure Queue Storage](../services/queue-storage.md)
 - **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
 
-El PASO 6 abrió el camino desde la red. Este paso hace que el storage account acepte esas subredes. Solo agrega: no quita redes permitidas ni cambia el acceso público.
+El PASO 5 abrió el camino desde la red. Este paso hace que el storage account acepte esas subredes. Solo agrega: no quita redes permitidas ni cambia el acceso público.
 
 **A. Agregar las subredes.** `az storage account network-rule add` agrega cada subred; `--account-name` indica la cuenta y `--subnet` el identificador completo de la subred. Si ya estaba permitida, no la duplica.
 
@@ -268,7 +270,7 @@ done
 
 Lee el storage account en Azure para confirmar el cambio del PASO 8.
 
-**A. Ver las reglas de acceso.** Es el mismo comando que `5.A`.
+**A. Ver las reglas de acceso.** Es el mismo comando que `7.A`.
 
 ```bash
 az storage account show \
@@ -278,7 +280,7 @@ az storage account show \
   --query "{cuenta:name, region:location, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange}"
 ```
 
-- **Debe salir:** `subredesPermitidas` incluye todas las subredes de `3.B` y las que ya salían en `5.A`.
+- **Debe salir:** `subredesPermitidas` incluye todas las subredes de `3.B` y las que ya salían en `7.A`.
 - **Copiar en los comentarios como:** `9.A`
 
 ---
@@ -287,14 +289,14 @@ az storage account show \
 
 **Haz esta parte solo si te lo piden.** Si abriste una ventana nueva de Cloud Shell, repite antes el PASO 1 y el PASO 3.
 
-Para quien pide revertir: estos comandos actúan sobre todas las subredes del AKS. Compara antes `4.A` y `5.A`: si alguna ya tenía `Microsoft.Storage` o ya estaba permitida, no uses estos comandos, porque quitarían algo anterior a este deploy.
+Para quien pide revertir: estos comandos actúan sobre todas las subredes del AKS. Compara antes `4.A` y `7.A`: si alguna ya tenía `Microsoft.Storage` o ya estaba permitida, no uses estos comandos, porque quitarían algo anterior a este deploy.
 
 ## **REVERTIR 1: Quitar las subredes del storage account**
 
 - **Componente:** [Azure Queue Storage](../services/queue-storage.md)
 - **Modifica Azure:** **sí**, la lista de redes permitidas del storage account
 
-Deshace el PASO 8. Va primero, porque depende de lo que hizo el PASO 6.
+Deshace el PASO 8. Va primero, porque depende de lo que hizo el PASO 5.
 
 **A. Quitar las subredes.** `az storage account network-rule remove` quita cada subred del AKS de la lista. Las demás redes permitidas no se tocan.
 
@@ -321,7 +323,7 @@ done
 
 Lee el storage account en Azure para confirmar el cambio.
 
-**A. Ver las reglas de acceso.** Es el mismo comando que `5.A`.
+**A. Ver las reglas de acceso.** Es el mismo comando que `7.A`.
 
 ```bash
 az storage account show \
@@ -331,7 +333,7 @@ az storage account show \
   --query "{cuenta:name, region:location, accesoPublico:publicNetworkAccess, accionPorDefecto:networkRuleSet.defaultAction, subredesPermitidas:networkRuleSet.virtualNetworkRules[].virtualNetworkResourceId, ipsPermitidas:networkRuleSet.ipRules[].ipAddressOrRange}"
 ```
 
-- **Debe salir:** `subredesPermitidas` igual que en `5.A`.
+- **Debe salir:** `subredesPermitidas` igual que en `7.A`.
 - **Copiar en los comentarios como:** `R2.A`
 
 ---
@@ -373,7 +375,7 @@ declare -p A_AKS_001_SUBNETS_KEEP
 - **Componente:** [Azure Virtual Network (VNet)](../services/virtual-network.md)
 - **Modifica Azure:** **sí**, las subredes que usa el AKS
 
-Deshace el PASO 6: deja cada subred solo con los servicios anotados en REVERTIR 3.
+Deshace el PASO 5: deja cada subred solo con los servicios anotados en REVERTIR 3.
 
 **A. Quitar el servicio.** `while read` recorre la variable línea por línea y separa la subred de sus servicios. `az network vnet subnet update --service-endpoints` guarda esa lista en la subred; si no queda ninguno, `[]` guarda la lista vacía. `< /dev/null` evita que el comando consuma las líneas siguientes.
 
